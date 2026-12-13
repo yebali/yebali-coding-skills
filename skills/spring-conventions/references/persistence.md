@@ -24,7 +24,7 @@
 | PER-16 |  | A paged read sorts only by the properties its Query object allows; any other `sort` is a 400 | [§4](#4-filters-and-ordering) |
 | PER-17 |  | A time-range filter is half-open: `goe(from)` and `lt(to)`, never `between` or an end-of-day bound | [§4](#4-filters-and-ordering) |
 | PER-18 |  | Native SQL binds every value as a parameter and reads rows through `Tuple` aliases | [§5](#5-native-sql) |
-| PER-19 |  | A primary key is `UUID` | [§6](#6-entity-mapping) |
+| PER-19 |  | Relational primary keys use `UUID` unless the project documents an exception. Enforce business uniqueness separately | [§6](#6-entity-mapping) |
 | PER-20 |  | `@Column` only for what Hibernate cannot infer (listed exceptions) | [§6](#6-entity-mapping) |
 | PER-21 |  | A reference to an entity of the same domain is a `@ManyToOne(fetch = FetchType.LAZY)`, never a raw id field; a reference to another domain's entity is its id only | [§6](#6-entity-mapping) |
 | PER-22 |  | Enum columns are `@Enumerated(EnumType.STRING)` | [§6](#6-entity-mapping) |
@@ -51,6 +51,7 @@
 | PER-43 |  | Every foreign-key column has an index; indexes are `idx_<table>_<columns>`, foreign keys `fk_<table>_<column>` | [§11](#11-migrations) |
 | PER-44 |  | A migration on a large table never blocks writes: `CREATE INDEX CONCURRENTLY` in its own file, constraints `NOT VALID` then `VALIDATE`, `NOT NULL` after a backfill | [§11](#11-migrations) |
 | PER-45 |  | Renaming or removing an entity enum constant ships with a migration that rewrites the stored values | [§11](#11-migrations) |
+| PER-46 | ⚠ | A primary key change preserves existing rows, references and the read/write paths needed during rollout and rollback | [§11](#11-migrations) |
 
 Rules other files own apply to repository and entity code as well: imports [KTS-1](../../kotlin-conventions/references/style.md#2-baseline), comments [KTS-11 and KTS-12](../../kotlin-conventions/references/style.md#5-comments-and-kdoc), entity change logging [ARC-11](architecture.md#6-entity-change-logging), CRUD method order [SVC-25](service.md#7-method-order), collection persistence [SVC-27](service.md#8-writes-duplicates-and-idempotency), and cross-domain repository access [SVC-21](service.md#6-cross-domain-access).
 **Layout**: repositories in `repository/*.kt`, Query objects in `repository/query/*.kt`, entities in `entity/*.kt`. JPA repositories extend `JpaRepository<Entity, ID>`; Redis repositories extend `CrudRepository<Entity, ID>` (§10).
@@ -197,7 +198,9 @@ entityManager.createNativeQuery("SELECT p.id, p.stock FROM product p WHERE p.sku
 
 ## 6. Entity mapping
 
-**PER-19** — A primary key is `UUID`.
+**PER-19** — Use a `UUID` primary key for every relational entity. Keep business identifiers separate and enforce their uniqueness in the database with a named unique constraint (PER-42) or a partial unique index for live rows (PER-36).
+
+A different key requires explicit project approval. Record shared exceptions in project conventions. For a single declaration, keep the approved exception in its source comment alone. Identify the key, its scope and the invariant it protects. If approval or scope is unclear, ask before accepting a new exception. Examples include a fixed external contract, an existing schema, measured performance requirements or a relationship identified by its members. A natural key or an unused UUID alone does not justify an exception. Agents must not introduce exceptions on their own. For an existing key, follow [PER-46](#11-migrations) before changing it.
 
 **PER-20** — `@Column` is for what Hibernate cannot infer — nothing else.
 
@@ -322,3 +325,7 @@ Rolling a `@RedisHash` entity's TTL forward uses `EXPIRE`, never `save`: `save` 
 **PER-44** — On a table large enough that a scan or rewrite takes noticeable time, a migration never holds a write-blocking lock for that long. `CREATE INDEX` blocks writes for its whole build, so an index is built `CONCURRENTLY`, which cannot run inside a transaction: it goes in a migration file of its own — Flyway runs a script holding only non-transactional statements outside a transaction and rejects one that mixes both — the one exception to PER-41's one file per feature. A foreign key or check constraint is added `NOT VALID` and checked by a later `VALIDATE CONSTRAINT`, which takes a weaker lock. A `NOT NULL` column on existing rows is added nullable (or with a constant `DEFAULT`, which PostgreSQL 11+ adds without a rewrite), backfilled, then set `NOT NULL`. Such a migration starts with `SET lock_timeout`, so a blocked migration fails instead of queueing every write behind it.
 
 **PER-45** — An enum column stores the constant's name (PER-22), and Hibernate throws while loading a row whose value no constant matches, so every read that touches such a row fails. A change that renames or removes a constant of an entity enum carries, in the same change, a new migration (PER-41) that rewrites the stored values (`UPDATE "order" SET status = 'CANCELED' WHERE status = 'CANCELLED'`); the rows of a removed constant move to the constant that replaces it. Adding a constant needs no migration, unless a migration put a `CHECK` constraint on the column — then the same change widens it. The service-layer enum renames freely, because only the mapper follows ([SVC-31](service.md#9-enum-layer-separation)).
+
+**PER-46** — When changing an existing primary key, test the upgrade from the previous schema with representative rows and references. Verify that each original row remains identifiable, foreign keys still resolve to the same rows, and business uniqueness still holds. Exercise repository and native SQL reads, inserts and updates, including both paths of any upsert.
+
+Identify which application versions can access each schema during deployment and rollback. Test those combinations, including old writers on the migrated schema when versions overlap or the application can roll back independently. If a combination is unsupported, document how deployment stops those writers and how rollback restores compatibility.

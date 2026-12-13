@@ -16,8 +16,8 @@
 #       Blind spot: generics thrown from a lambda (`orElseThrow { NoSuchElementException(…) }`).
 #   SVC-24 @Lazy (main).
 #   SVC-28 `.constraintName` — Hibernate's message-parsed constraint name (main).
-#   SVC-39 `fallbackExecution = true` on an AFTER_ROLLBACK/AFTER_COMPLETION listener, or an AFTER_COMMIT/
-#       BEFORE_COMMIT listener without it (main). Blind spot: an annotation whose arguments span lines.
+#   SVC-39 explicit true on AFTER_ROLLBACK/AFTER_COMPLETION, including multiline annotations.
+#       Aliases, nested arguments, constants and the event delivery contract need review.
 #   TX-1   a file with a class-level @Service but no class-level @Transactional, reported at @Service; a
 #       class-level @Transactional in a file without @Service, reported at @Transactional (main). Blind spot: a
 #       module without transactions, whose entry-point @Service is reported.
@@ -98,11 +98,6 @@ g "$MAIN" 'PageImpl\('                    | fmt '[PER-13] PageImpl forbidden —
 g "$MAIN" "@SQLRestriction|@SQLDelete|@Where\(|@SoftDelete$ANNOT_END" | fmt '[PER-35] soft-delete annotation that cannot be switched off — use the shared @Filter'
 g "$MAIN" '[Rr]etryable[^=]*=[[:space:]]*\{[[:space:]]*true[[:space:]]*\}' | fmt '[ARC-7] retry predicate defaults to true — the caller must state what is safe to retry'
 g "$MAIN" '\.constraintName' | fmt '[SVC-28] constraint name parsed from the message — read PSQLException.serverErrorMessage.constraint'
-LISTENER='@TransactionalEventListener([[:space:]]|$|\([^)]*\))'
-g "$MAIN" "$LISTENER" | grep -E 'AFTER_ROLLBACK|AFTER_COMPLETION' | grep -E 'fallbackExecution[[:space:]]*=[[:space:]]*true' |
-    fmt '[SVC-39] fallbackExecution on a rollback/completion listener — it would run although nothing rolled back'
-g "$MAIN" "$LISTENER" | grep -vE 'AFTER_ROLLBACK|AFTER_COMPLETION|fallbackExecution' |
-    fmt '[SVC-39] AFTER_COMMIT/BEFORE_COMMIT listener without fallbackExecution = true'
 g "$MAIN" '@Column\([^)]*unique[[:space:]]*=[[:space:]]*true' | fmt '[PER-20] @Column(unique = true) — declare a named @Table(uniqueConstraints), none on a soft-delete column'
 g "$MAIN" '@ManyToOne([[:space:]]|$|\([^)]*\))' | grep -v 'FetchType\.LAZY' | fmt '[PER-21] @ManyToOne without fetch = FetchType.LAZY — the JPA default is EAGER'
 g "$REPO_IMPL" 'fun deleteAllBy'          | fmt '[PER-8] bulk delete named deleteAllBy* — name it bulkDeleteBy*'
@@ -131,7 +126,13 @@ g "$TEST" "@(DirtiesContext|TestPropertySource|ActiveProfiles|WebMvcTest|DataJpa
 
 ANN_TOP='  /^@(Service|Component|RestController|Controller|Repository|Configuration)([^A-Za-z0-9_]|$)/ { bean = 1 }
 '
-ANN_MAIN='      if (t ~ /(^|[[:space:]])private[[:space:]]+((suspend|inline|tailrec)[[:space:]]+)*fun[[:space:]]/ &&
+ANN_MAIN='      if (match(full, /@TransactionalEventListener[[:space:]]*\([^()]*\)/)) {
+        listener = substr(full, RSTART, RLENGTH)
+        if (listener ~ /phase[[:space:]]*=[[:space:]]*([A-Za-z0-9_.]+\.)?AFTER_(ROLLBACK|COMPLETION)[[:space:]]*[,)]/ &&
+            listener ~ /fallbackExecution[[:space:]]*=[[:space:]]*true[[:space:]]*[,)]/)
+          hit("SVC-39", "fallbackExecution on rollback/completion would also run outside a transaction")
+      }
+      if (t ~ /(^|[[:space:]])private[[:space:]]+((suspend|inline|tailrec)[[:space:]]+)*fun[[:space:]]/ &&
           full ~ /@(Transactional|Async|Retryable|Cacheable|CacheEvict|CachePut)([^A-Za-z0-9_]|$)/)
         hit("TX-4", "proxy annotation on a private method does nothing — a public method another bean calls")
       if (t ~ /(^|[[:space:]])data[[:space:]]+class[[:space:]]/ && full ~ /@(Entity|Embeddable|MappedSuperclass)([^A-Za-z0-9_]|$)/)

@@ -51,7 +51,7 @@ done
 check "SVC-15 KoreanMessage" "$(marks SVC-15 $X/KoreanMessage.kt)" "$(hits SVC-15 $X/KoreanMessage.kt)"
 
 # one fixture per rule family — every `// HIT <ID>` line is a hit and every other line is clean
-for c in BeanRules PlainService Auditor PaymentService Product FooProperties BarProperties OrderRepository OrderController MemberController \
+for c in BeanRules EventListeners PlainService Auditor PaymentService Product FooProperties BarProperties OrderRepository OrderController MemberController \
     CustomOrderRepositoryImpl \
     controller/rest/GetOrderResponse; do
   check "lint $c" "$(marks "$ANY" $X/$c.kt)" "$(hits "$ANY" $X/$c.kt)"

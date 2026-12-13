@@ -6,7 +6,7 @@
 
 | ID | ⚠ | Rule | Detail |
 |---|---|---|---|
-| SVC-1 |  | Read the callers, tests and dependents of a Service or Entity before changing it | — |
+| SVC-1 |  | Read the callers, tests and dependents of a Service or Entity before changing it | [§2](#2-method-signatures) |
 | SVC-2 | ⚠ | Internal entity-returning methods are named bare `getEntity`/`findEntityBy…`/`listEntitiesBy…`; a qualifier only disambiguates | [§2](#2-method-signatures) |
 | SVC-3 |  | A Service takes a Command and returns a `*Result` (or an entity to another Service), never a Response | [§2](#2-method-signatures) |
 | SVC-4 |  | Multiple results are wrapped in a `List*Result`/`Page*Result`, never a raw `List<*Result>` | [§2](#2-method-signatures) |
@@ -44,7 +44,7 @@
 | SVC-36 |  | A listener that must commit with the publisher is a synchronous `@EventListener`; one that may run after commit is `AFTER_COMMIT` and writes through `inNewTx` | [§11](#11-spring-events) |
 | SVC-37 |  | The publishing domain owns the event class; the affected domain owns a thin listener that delegates to its own Service | [§11](#11-spring-events) |
 | SVC-38 |  | An event carries ids plus the data its listeners need; never an entity, an `@Embeddable`, an entity-inner enum or the authenticated principal object | [§11](#11-spring-events) |
-| SVC-39 |  | An `AFTER_COMMIT`/`BEFORE_COMMIT` `@TransactionalEventListener` sets `fallbackExecution = true`; an `AFTER_ROLLBACK`/`AFTER_COMPLETION` one never does | [§11](#11-spring-events) |
+| SVC-39 |  | Enable fallback only for commit-phase listeners that must also handle publication outside a transaction | [§11](#11-spring-events) |
 | SVC-40 |  | Listener methods are `on{Event}`; the publisher field is `applicationEventPublisher` | [§11](#11-spring-events) |
 | SVC-41 | ⚠ | A message whose loss leaves another deployable inconsistent goes through a transactional outbox or a named reconciliation job; any other publish is marked best-effort | [§11](#11-spring-events) |
 | SVC-42 |  | A failed message is redelivered up to the maximum attempts, then dead-lettered; a periodic snapshot may be acked and dropped | [§12](#12-message-consumers) |
@@ -58,6 +58,8 @@ Service code also follows the cross-cutting rules: logging ([KTR-6](../../kotlin
 ## 2. Method signatures
 
 Services live in `service/*.kt`, Commands and Results in `service/command/*.kt`. A Service owns business logic, transactions and validation.
+
+**SVC-1** — Before changing a Service or Entity, follow usages through callers, dependents and tests. Identify the contract each relies on, including missing rows, side effects and transaction timing. Verify changed behavior through the affected entry points and add a regression case for any previously untested assumption.
 
 **SVC-2** — An entity-returning method that another Service calls drops the domain noun, because the receiver already carries it: bare `getEntity`/`findEntityBy…` for one row, `listEntitiesBy…`/`getEntities` for several. `get*` throws the owning domain's not-found exception when the row is absent; `find*` returns null. A qualifier appears only to disambiguate (`getEntityWithItems`, `getActiveEntity`; [SVC-22](#6-cross-domain-access)). These methods are internal: a Controller never calls them, and each is `@Transactional(readOnly = true)` ([TX-1](transactions.md#2-transaction-boundaries)), which joins the caller's transaction when one is open. ✅ `getEntity(id): Order` ❌ `getOrderEntity(id)`
 
@@ -416,7 +418,7 @@ An in-process event carries a state change from one domain to the domains it aff
 | The affected domain's work | Listener | Runs | When it fails |
 |---|---|---|---|
 | Must commit and roll back with the publisher | Synchronous `@EventListener` | At `publishEvent`, inside the publisher's transaction | The publisher rolls back too |
-| May run once the publisher's write is durable | `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)` | After the publisher commits | The publisher stays committed; only this effect is lost |
+| May run once the publisher's write is durable | `@TransactionalEventListener(phase = AFTER_COMMIT)` | After the publisher commits | The publisher stays committed; only this effect is lost |
 
 An `AFTER_COMMIT` listener is only for an effect the publisher can do without when it fails — one that can be retried or reconciled later (a notification, a cache eviction, a message publish). Its DB writes run in `transactionRunner.inNewTx { }`: a `REQUIRED` boundary opened there joins the committed transaction and never commits ([TX-10](transactions.md#3-external-calls-and-compensation)). Its external calls follow the `AFTER_COMMIT` exception of [TX-5](transactions.md#3-external-calls-and-compensation): only a short call with a configured client timeout runs inline; a slow or unbounded one goes to a Spring-managed executor.
 
@@ -433,7 +435,7 @@ data class GroupDeletedEvent(val groupId: UUID, val actorId: UUID, val members: 
 data class GroupDeletedEvent(val group: Group)
 ```
 
-**SVC-39** — An `AFTER_COMMIT` or `BEFORE_COMMIT` `@TransactionalEventListener` sets `fallbackExecution = true`. Without it, an event published outside a transaction is silently dropped: the listener never runs and nothing is logged. An `AFTER_ROLLBACK` or `AFTER_COMPLETION` listener never sets it: for an event published outside a transaction Spring runs such a listener anyway (for `AFTER_ROLLBACK` it only logs a WARN, "fallback execution on AFTER_ROLLBACK phase"), so a compensating `AFTER_ROLLBACK` listener would undo an operation that succeeded.
+**SVC-39** — For `@TransactionalEventListener`, omitting `fallbackExecution` and setting it to `false` both require an active transaction. Keep this behavior when the effect depends on a real commit. For `AFTER_COMMIT` or `BEFORE_COMMIT`, set it to `true` only when the contract also requires immediate handling outside a transaction. Never enable it for `AFTER_ROLLBACK` or `AFTER_COMPLETION`. If intent is unclear, verify the publishers with the owner before changing delivery. Test commit, rollback and publication without a transaction. A commit-only notification runs once, zero times and zero times respectively. An after-commit listener with fallback also runs once in the last case.
 
 **SVC-40** — A listener method is named `on{EventName}` (`onOrderCanceled` for `OrderCanceledEvent`), and the field holding the publisher is `applicationEventPublisher`.
 

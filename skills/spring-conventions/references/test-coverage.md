@@ -12,7 +12,7 @@
 | COV-4 |  | Private branches are reached through public inputs; an unreachable branch is deleted | [§3](#3-service-coverage) |
 | COV-5 |  | The listed areas have standalone tests | [§4](#4-areas-that-must-have-a-standalone-test) |
 | COV-6 |  | Test each Feign client's requests and error mapping against a stub HTTP server. Cover the production configuration selection when it determines observable behavior | [§4](#4-areas-that-must-have-a-standalone-test) |
-| COV-7 |  | Each module with migrations has one guard test that runs Flyway on a fresh database and validates the entity mapping against it | [§4](#4-areas-that-must-have-a-standalone-test) |
+| COV-7 |  | Each module with migrations has one guard test that runs Flyway on a fresh database and validates the entity mapping against it. Also test upgrades that change an existing primary key | [§4](#4-areas-that-must-have-a-standalone-test) |
 | COV-8 |  | No test that re-verifies JPA, Spring, Jackson or Kotlin behavior | [§5](#5-tests-not-to-write) |
 | COV-9 |  | The same logic is never tested twice in the same layer | [§6](#6-no-duplicate-verification) |
 | COV-10 |  | Apply the three-question regression check. When earlier inputs remain supported, test a fixed earlier input through the current consumer | [§7](#7-regression-signal-check) |
@@ -106,6 +106,8 @@ The following areas can fail silently on regression, so each has a standalone te
 Apply the [production registration check](#7-regression-signal-check) when the test supplies client settings directly. For example, if the caller reads a stream after the client returns, selecting a configuration that closes the stream early should break the check.
 
 **COV-7** — Tests build their schema from the entities (`ddl-auto: create-drop`), so a migration that does not match the mapping first fails when a deployed service boots, and a constraint that exists only in the migrations (PER-36's partial unique index) exists in no test. Each module with migrations has one guard test that starts its own PostgreSQL container (from the image constant of the module's `PostgresTestcontainersConfiguration`, TST-1), runs Flyway, and boots the persistence layer with `ddl-auto=validate` against it — the one context TST-3 lets fork. It also asserts the migration-only constraints: a duplicate active value is rejected, a soft-deleted one is not.
+
+For a change to an existing primary key, also test the upgrade from populated tables and the supported application versions under [PER-46](persistence.md#11-migrations). Reuse the migration guard infrastructure.
 
 ## 5. Tests not to write
 

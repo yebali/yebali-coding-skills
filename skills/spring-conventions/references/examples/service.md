@@ -191,7 +191,7 @@ class NotificationEventListener(
     private val notificationService: NotificationService,
     private val transactionRunner: TransactionRunner,
 ) {
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onGroupCreated(event: GroupCreatedEvent) {
         transactionRunner.inNewTx {
             notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = event.ownerId, groupName = event.name))
