@@ -6,21 +6,21 @@
 
 | ID | ⚠ | Rule | Detail |
 |---|---|---|---|
-| KTD-1 |  | Inline every single-use intermediate unless one of the five keep conditions holds | [§2](#2-single-use-intermediates) |
+| KTD-1 |  | Inline single-use intermediates by default. Preserve evaluation behavior and names that convey otherwise hidden domain meaning | [§2](#2-single-use-intermediates) |
 | KTD-2 |  | No plumbing parameters on private methods (three keep conditions) | [§3](#3-plumbing-parameters) |
 | KTD-3 |  | Keep a simple flow in its public method. Each extracted step owns a decision or an ordered sequence the caller can treat as one operation | [§4](#4-method-shape) |
 | KTD-4 |  | Inside one class, private-call depth below a public method is at most 2 | [§4](#4-method-shape) |
 | KTD-5 |  | Control blocks nest at most 3 deep inside one function | [§4](#4-method-shape) |
-| KTD-6 |  | A method name is a verb phrase of about 30 characters at most | [§4](#4-method-shape) |
+| KTD-6 |  | Use a verb phrase. Review names over 30 characters for redundancy, listed filters or mixed responsibilities. Length alone is allowed | [§4](#4-method-shape) |
 | KTD-7 |  | Use the latest stable idiom of the adopted versions; no deprecated API in new code | [§5](#5-standard-library-and-readable-code) |
 | KTD-8 |  | Prefer standard-library operations that preserve the contract. A registry requiring one implementation per key checks coverage and uniqueness at construction | [§5](#5-standard-library-and-readable-code) |
 | KTD-9 |  | An abstraction needs a second real use, subject to the listed exceptions. Share behavior when the same policy change should reach both callers | [§6](#6-abstractions) |
 
 ## 2. Single-use intermediates
 
-**KTD-1** — Inline every single-use intermediate variable, in every layer, unless one of the five keep conditions below holds. A meaningful name is not by itself a reason to keep it. `src/test/**` is out of scope: a test may split a variable out for explicitness.
+**KTD-1** — Inline single-use intermediate variables by default in production code. Keep an existing variable when any of the six conditions below holds. Tests may split a variable out for clarity.
 
-Three patterns are in scope — [example for all three](examples/design.md#ktd-1--inline-single-use-intermediates):
+Apply the keep conditions before transforming any of these patterns. See [examples](examples/design.md#ktd-1--inline-single-use-intermediates).
 
 | Pattern | Where it appears | How to inline |
 |---|---|---|
@@ -28,7 +28,7 @@ Three patterns are in scope — [example for all three](examples/design.md#ktd-1
 | (b) **Inline the argument** — a parameter object built into a `val` and passed once | just before the call | construct it at the argument position (wrap *inside* the argument if long) |
 | (c) **Chain the guards** — each step takes a `val`, checks it with `if (…) throw`, feeds the next | pipeline body | fold the guard into the chain with `ifEmpty {}` · `takeIf {} ?: throw` · `?:` — all stdlib, so no custom helper (KTD-8) |
 
-Keep the variable when any one of these holds:
+Check the expression and its use together.
 
 | # | Keep condition | Example |
 |---|---|---|
@@ -36,9 +36,10 @@ Keep the variable when any one of these holds:
 | 2 | Adjacent logging or events reference it, or transaction or external-call ordering depends on it | — |
 | 3 | It snapshots a value before a mutation | a `previousStatus`, single-use but read before `status` is reassigned |
 | 4 | It is the sole argument of a side-effecting call whose miss is a guard | `val member = repo.find(...) ?: throw …; repo.delete(member)` — `delete(find(...) ?: throw …)` nests rather than chains and hides the 404 path behind `delete(` |
-| 5 | It holds a remote call's result | folding `paymentClient.getPayment(...)` into a `.let { }` makes an HTTP round trip read like a pure collection pipeline; surface the call as a statement and fold only the guards |
+| 5 | It holds a remote call's result | folding `paymentClient.getPayment(...)` into a `.let { }` hides the HTTP round trip. Surface the call as a statement and fold only the guards |
+| 6 | The name communicates a domain concept or business decision that would be lost if the expression were inlined at its use site | `billableUnits` passed to `calculatePrice(units)` or `isEligibleForRefund` naming a combination of checks |
 
-Inline only when none of the five holds. A variable kept only for its name is deleted, and no comment is added in its place. The goal is removing noise, not forcing everything onto one line.
+To check condition 6, read the inlined version at the call site, including the receiver, function, named arguments and types. Identify the business distinction that would disappear. For example, `maxOf(0, used - allowance)` shows arithmetic, while `billableUnits` tells a reader which quantity the calculation represents. A compound predicate can similarly express eligibility for a particular action. A name that repeats a call, type or operation adds no such information. Inline it when the other conditions permit. Do not add a comment in its place or require a new variable for every calculation.
 
 Apply this rule together with KTD-2 and KTD-8. A standard-library operation can replace a loop or a forwarding variable when it preserves evaluation count, iteration order, short-circuiting and side effects. A named business predicate used in several operations belongs to the domain that owns the decision.
 
@@ -68,14 +69,16 @@ To choose the boundary, ask what the caller can now take for granted. A validati
 
 **KTD-5** — Inside one function, `if`/`for`/`when`/lambda blocks nest at most three deep. Flatten deeper code with a guard clause or an early return, or move the inner block into a step method.
 
-**KTD-6** — A method name is a verb phrase of about 30 characters at most: `listOpenOrders` · `checkDuplicateOrder` ✅ / `listProductIdsOrderedByOtherActiveMembers` ❌. A longer name usually lists conditions — move them into a parameter or a `*Query`, or split the method.
+**KTD-6** — Use a verb phrase and aim for 30 characters or fewer. Above 30, review the name in its calling context. There is no hard maximum. Length alone is never a violation. Preserve domain terms and qualifiers that distinguish behavior, such as whether a lookup includes deleted records. Never abbreviate a domain term just to fit.
+
+Look for redundant words, a list of independently selectable filters or distinct responsibilities. Propose removing repetition, moving filters into parameters or a `*Query`, or separating independent actions only when the specific problem is present. Verify that the shorter form preserves what callers need to know. See [method name examples](examples/design.md#ktd-6--method-names).
 
 **Where the rules above do not reach**
 
 - KTD-6 does not count a name a supertype fixes: an `override` method.
 - A framework's convention skill names the classes whose shape or names the framework fixes.
 
-KTD-1 folds single-use variables and KTD-9 folds one-use abstractions; neither folds a step method KTD-3 asks for, nor a chain moved to a collaborator for cohesion. Whether a feature is simple or composed is a review judgment.
+KTD-1 folds redundant single-use variables and KTD-9 folds one-use abstractions. Preserve a step method that KTD-3 calls for and a chain moved to a collaborator for cohesion.
 
 ## 5. Standard library and readable code
 

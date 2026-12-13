@@ -35,11 +35,12 @@ A change that adds or alters behavior carries its tests in the same change. Choo
 
 Check each one before you finish:
 
-- **KTS-10**: put one top-level type per file; only types that form one unit (a sealed hierarchy, a util object with its helper enum) share one.
 - **KTS-8**: in a call with 2+ arguments, same-typed arguments and every `Boolean`, `null` or literal are named; no lint checks it.
+- **KTS-10**: put one top-level type per file; only types that form one unit (a sealed hierarchy, a util object with its helper enum) share one.
 - **KTS-11–KTS-13** ([style §5](references/style.md#5-comments-and-kdoc)): every public top-level type and public function carries a one-line Korean KDoc that adds a fact its name does not carry. All comments and KDoc state current behavior only — no past decisions, design or change reasons, history, or future plans, including exception KDoc and `// ponytail:` comments. Line comments are Korean and appear only when a §5.3 trigger holds; never translate the code.
-- **KTD-1**: a call's result handed straight to the next call (`val saved = repository.save(…)` then `Result.from(saved)`) is inlined with `.let(::from)` unless a keep condition holds.
-- **KTD-3–KTD-6** — Keep a simple flow together. Around 20 lines, look for steps that own a decision or an ordered operation. Fold trivial forwarding methods into the caller and keep private-call depth at most two.
+- **KTD-1** — Inline redundant forwarding variables. Check [the six keep conditions](references/design.md#2-single-use-intermediates), including domain meaning that would disappear at the call site.
+- **KTD-3–KTD-5** — Keep a simple flow together. Around 20 lines, look for steps that own a decision or an ordered operation. Fold trivial forwarding methods into the caller and keep private-call depth at most two.
+- **KTD-6** — Review method names over 30 characters. Keep necessary domain terms and behavioral distinctions. Length alone never warrants a finding.
 - **KTD-8**: use standard-library operations that preserve the contract. `associateBy` keeps the last value for a key. A registry requiring exactly one implementation per key rejects missing and duplicate registrations.
 - **KTD-9**: write the concrete class or function the current callers need. An interface, base class, type parameter, flag or optional parameter needs a second real use; when one appears, share the policy that must change in both places.
 - **KTR-5/KTR-7/KTR-11**: read the time from an injected `Clock`, never `now()`; a log line reads `{Subject} {action}: key=value`; catch the narrowest exception type, and use `runCatching` only where a failure is absorbed on purpose.
@@ -92,7 +93,7 @@ The lint covers only the greppable subset of the rules. For a read-only review, 
 |---|---|
 | Applies when | The repository holds `*.kt` sources under `src/main/kotlin` or `src/test/kotlin` |
 | Builds on | `common-conventions` |
-| In-scope files | `bash <common-conventions>/scripts/changed-files.sh [--all] '/src/(main|test)/kotlin/.*\.kt$'` |
+| In-scope files | `bash <common-conventions>/scripts/changed-files.sh [--all or --base REF] [-z] '(^|/)src/(main|test)/kotlin/.*\.kt$'` |
 | Code rules | `references/style.md`, `references/design.md`, `references/runtime.md` |
 | Test rules | `references/testing.md`; case selection by `common-conventions` TD-1 |
 | Conventions audit | `references/conventions-audit.md` |

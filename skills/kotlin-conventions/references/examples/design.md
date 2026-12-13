@@ -45,6 +45,22 @@ val virtualPath = "${path.trimEnd('/')}/$fileName"
 val virtualPath = "${path.ifEmpty { throw PathRequiredException() }.trimEnd('/')}/$fileName"
 ```
 
+**Keep a domain distinction.** The calculation becomes a billing decision at the point where the free allowance has been subtracted. The parameter `units` alone does not tell the reader that.
+
+```kotlin
+val billableUnits = maxOf(0, usedUnits - freeUnits)
+
+return calculatePrice(units = billableUnits)
+```
+
+**Inline when the receiving argument already names the same concept.** Here no other keep condition applies.
+
+```kotlin
+return calculatePrice(billableUnits = maxOf(0, usedUnits - freeUnits))
+```
+
+A predicate such as `val isEligibleForRefund = paid && withinReturnWindow && !finalSale` can name the business decision behind an `if` branch. A local `val isEligibleForRefund = order.isEligibleForRefund()` used once immediately in that branch simply repeats the predicate.
+
 ## KTD-2 — No plumbing parameters
 
 ```kotlin
@@ -66,6 +82,15 @@ private fun keepPending(order: Order): OrderReassignedEvent? {
     return null
 }
 ```
+
+## KTD-6 — Method names
+
+| Name | Review decision |
+|---|---|
+| `listAccountEntriesIncludingDeleted` | Keep. Dropping `IncludingDeleted` hides the difference from the active-only lookup. |
+| `countGroupedByVerificationStatus` | Keep. The grouping key distinguishes the result from a single count. |
+| `listInvoicesByRegionAndStatusAndDateRange` | If the filters vary independently, propose `listInvoices(query)` with named fields on `InvoiceQuery`. |
+| `saveInvoiceAndEmailReceipt` | Even below 30 characters, check whether the two operations need independent failure handling. |
 
 ## KTD-7 · KTD-8 — Latest API and standard library
 
