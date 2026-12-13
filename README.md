@@ -41,12 +41,18 @@ They hold no rule and name no language: each reads the Contract of the conventio
 
 | Command | It does |
 |---|---|
-| `/check-conventions [all] [strict\|select]` | Audits code against its convention skills, fixes the violations a rule decides, and asks about the rest — or, in `strict`, applies what the rules lean toward. It edits code. |
-| `/check-tests [all] [strict\|select]` | Audits tests against the test rules, fixes them, and writes and runs the tests the rules require but the suite lacks. It edits test code only. |
+| `/check-conventions [all\|--base REF] [report\|select\|strict]` | Audit the applicable code rules and duplication. Edit only on request. |
+| `/check-tests [all\|--base REF] [report\|select\|strict]` | Review test quality and missing cases. On request, fix or write only tests. |
 | `/check-structure [module]` | Finds code that follows every rule yet is too complex or tangled, and writes a refactoring plan. It never edits code. |
 | `/sync-docs [restructure \| write <topic>]` | Finds where the markdown docs no longer match the code and fixes the docs by the `DOC` rules. It never edits code. |
 
-Without `all`, a command works on the files changed on the current branch. Every installed skill is also a slash command under its own name.
+For the two code and test audits, `all` widens the inventory only. By default use branch changes, including uncommitted and untracked files. [Scope selection](skills/common-conventions/SKILL.md#changed-files) explains `--base` and NUL-delimited paths.
+
+- `report` is read-only and the default for questions, reviews and bare commands.
+- `select` applies verified safe fixes and asks about judgment items. This is the default for a request to fix.
+- `strict` also applies verified, behavior-preserving recommendations. Neither edit mode authorizes unrequested changes to behavior, contracts or stored data.
+
+[Model selection](skills/coding-workflow/SKILL.md#model-selection-by-task) follows the task in both Claude Code and Codex. Choose a strong reasoning model for uncertain behavior or sensitive contracts, a balanced coding model for verified edits at scale, and a fast model for mechanical read-only inventory. A single risky line takes priority over batch size. A fixed session uses the same checks sequentially.
 
 ### Branch commands
 
@@ -67,7 +73,7 @@ The skills install with the [`skills`](https://skills.sh/) CLI through `npx`; no
 
 ```bash
 npx skills add yebali/yebali-coding-skills -g -y            # the latest version, every skill, for the user
-npx skills add 'yebali/yebali-coding-skills#v1.0.1' -g -y   # one version, by its tag
+npx skills add 'yebali/yebali-coding-skills#v1.0.2' -g -y   # one version, by its tag
 npx skills add yebali/yebali-coding-skills -l               # list the skills without installing
 ```
 
@@ -77,7 +83,7 @@ npx skills add yebali/yebali-coding-skills -l               # list the skills wi
 - Update with `npx skills update -g`, or run the install command again. A pinned install is moved by installing another tag.
 - A skill this repository has removed or renamed stays installed until it is removed: `npx skills remove <name> -g -y`.
 
-Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change.
+Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change. The v1.0.2 release includes PER-46 as a one-time exception to the minor version rule.
 
 For Go code, also install the community-standard skills `go-conventions` builds on — every `cxuu/golang-skills` skill except `go-functional-options`, which `GO-6` replaces. `go-conventions` prints this command when they are missing and never installs them itself.
 
@@ -87,7 +93,7 @@ npx skills add cxuu/golang-skills -g -y --skill go-code-review go-concurrency go
 
 ## Rules
 
-Rules live in the `references/` of each convention skill. A prefix names one file, and the file's name says what its rules cover. Each file starts with a Hard Rules table that lists every rule on one line and links to its full text and example.
+Rules live in the `references/` of each convention skill. A prefix names one file, and the file's name says what its rules cover. Each Hard Rules table is in numeric order within a prefix. Retired numbers stay unused. Compact tables include a reason or source in each row. For detailed explanations see the [common](skills/common-conventions/references/rationale.md), [Kotlin](skills/kotlin-conventions/references/rationale.md) and [Spring](skills/spring-conventions/references/rationale.md) rationale sections.
 
 | Prefix | Skill | File | Area |
 |---|---|---|---|
@@ -113,7 +119,11 @@ Rules live in the `references/` of each convention skill. A prefix names one fil
 
 A rule states one behavior for each condition it names: "when A, do X; when B, do Y". A framework skill states how a language rule applies under that framework (`spring-conventions` `architecture.md` §7).
 
-A project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override these rules. List only the differences there, keyed by rule ID, and cite the skill for the rest. A rule of the project's own takes the project's own prefix, never one of the prefixes above.
+Keep an explicitly approved exception for a single declaration in its source comment alone. A project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override these rules. List only the differences there, keyed by rule ID, and cite the skill for the rest. A rule of the project's own takes the project's own prefix, never one of the prefixes above.
+
+## Verification
+
+Run `bash scripts/check.sh` from a checkout with Git tags, Bash, Git and Python 3. The [release checks](AGENTS.md#release-checks) cover cross-runtime comparisons, review and edit permissions, repeat runs, transaction events and key upgrades. CLI comparisons are opt-in.
 
 ## Lint
 
@@ -121,8 +131,8 @@ A project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override these 
 bash skills/kotlin-conventions/scripts/kotlin-lint.sh [a.kt b.kt]                         # Kotlin rules; no arguments = whole repository
 bash skills/kotlin-conventions/scripts/blank-line-before-return.sh [--fix] [a.kt b.kt]    # KTS-7
 bash skills/spring-conventions/scripts/spring-lint.sh [a.kt b.kt]                         # Spring rules
-bash skills/go-conventions/scripts/go-lint.sh [--all] [--fix] [--list]                    # Go modules changed on the branch
-bash skills/common-conventions/scripts/changed-files.sh [--all] '<path pattern>'          # files changed on the branch
+bash skills/go-conventions/scripts/go-lint.sh [--all | --base REF] [--fix | --list [-z]]
+bash skills/common-conventions/scripts/changed-files.sh [--all | --base REF] [-z] '<path pattern>'
 ```
 
 Run them from anywhere inside the project's repository. The Kotlin and Spring lints print one `path:line: [ID] message` line per hit, exit 1 when anything is found and 2 when no source file was scanned; `BASE_PACKAGE=com.acme` sets the root package for the fully-qualified-name check. `go-lint.sh` lints a module that has no `golangci-lint` configuration with `skills/go-conventions/assets/golangci.yml`, and runs `govulncheck` when it is installed. A lint covers only the mechanically checkable subset of the rules.

@@ -8,7 +8,7 @@ Coding conventions and workflow commands as agent skills. This file describes th
 skills/
   common-conventions/   SKILL.md, references/{docs,test-design,rationale}.md, scripts/changed-files.sh
   kotlin-conventions/   SKILL.md, references/{style,design,runtime,testing,conventions-audit,rationale}.md, references/examples/, scripts/
-  spring-conventions/   SKILL.md, references/{architecture,controller,client,service,transactions,persistence,configuration,testing,test-coverage,conventions-audit,structure-audit,rationale}.md, references/examples/, scripts/
+  spring-conventions/   SKILL.md, references/{architecture,controller,client,service,transactions,persistence,configuration,testing,test-coverage,conventions-audit,structure-audit,rationale}.md, references/rationale/, references/examples/, scripts/
   go-conventions/       SKILL.md, references/{design,testing,conventions-audit}.md, assets/golangci.yml, scripts/
   coding-workflow/      SKILL.md
   check-conventions/    SKILL.md
@@ -39,8 +39,37 @@ The installer only discovers skills under `skills/` when the repository root has
 ## Commands
 
 ```bash
-for s in common kotlin spring go; do bash skills/$s-conventions/scripts/tests/run.sh; done   # self-check of the scripts
+bash scripts/check.sh                              # local checks and all four script suites
+bash scripts/check.sh --version vX.Y.Z             # compare a proposed tag to the previous release
+bash scripts/check.sh --version vX.Y.Z --release   # also require that exact README install pin
 ```
+
+The [CI workflow](.github/workflows/skills.yml) runs these checks on macOS and Linux. Use a checkout with release tags. The validator rejects duplicate and undefined rule IDs, out-of-order IDs, missing detail or rationale entries, broken local Markdown links, forbidden dependencies, and model pins. Every full rule needs a numbered detail and a dedicated explanation. For a compact table, the row itself must include a rule and its source or reason. A tag or manual release check enforces the version and README pin.
+
+## Release checks
+
+Run related cases on each PR and all cases before tagging. Record the revision, runtime, inspected and changed paths, approval decisions, tests, retries, reviewer corrections and cost. An unavailable required check holds the release. The opt-in commands below use authenticated CLIs and send skill excerpts and synthetic cases to the selected runtime. For each runtime, map the [required capabilities](skills/coding-workflow/SKILL.md#model-selection-by-task) to explicit model identifiers available to the account. Choose a reasoning model for contract decisions and a balanced coding model for the bounded edit sequence. Keep the same model across revisions and repetitions of each probe. Each command requires explicit model arguments and logs the requested identifiers. The batch probe also uses a fast model for the inventory. Record the resolved identifier separately if the runtime exposes it. The probes run in temporary directories. The Codex probes ignore user configuration and the Claude Code probes select project settings only.
+
+```bash
+baseline=$(git describe --tags --abbrev=0)
+python3 -B scripts/evaluate.py claude --model "${CLAUDE_REASONING_MODEL:?}" --baseline "$baseline" || exit 1
+python3 -B scripts/evaluate.py codex --model "${CODEX_REASONING_MODEL:?}" --baseline "$baseline" || exit 1
+python3 -B scripts/evaluate_edits.py claude --model "${CLAUDE_BALANCED_MODEL:?}" || exit 1
+python3 -B scripts/evaluate_edits.py codex --model "${CODEX_BALANCED_MODEL:?}" || exit 1
+python3 -B scripts/evaluate_batch.py claude --fast "${CLAUDE_FAST_MODEL:?}" --balanced "$CLAUDE_BALANCED_MODEL" --reasoning "$CLAUDE_REASONING_MODEL" || exit 1
+python3 -B scripts/evaluate_batch.py codex --fast "${CODEX_FAST_MODEL:?}" --balanced "$CODEX_BALANCED_MODEL" --reasoning "$CODEX_REASONING_MODEL" || exit 1
+python3 -B scripts/evaluate_readability.py claude --model "$CLAUDE_REASONING_MODEL" || exit 1
+python3 -B scripts/evaluate_readability.py codex --model "$CODEX_REASONING_MODEL" || exit 1
+classes=$(mktemp -d)
+kotlinc scripts/fixtures/Readability.kt -d "$classes" && kotlin -classpath "$classes" ReadabilityKt || exit 1
+java -cp "$SPRING_CLASSPATH" scripts/fixtures/EventDelivery.java
+```
+
+- Compare decision probes twice per revision under the same runtime, options and time limit. Compare scope, exceptions, approval decisions and behavior across runtimes. The edit probe gives both runtimes write access to disposable fixtures. In the strict design case, remove only the redundant forwarding variable and preserve the business quantity and public method name. Require zero changed files on review, only the expected edit on the first fix and no additional change on repetition. Repeat with installed skills in an isolated consumer before expanding deployment.
+- The batch probe creates 1,687 synthetic Kotlin files in seven modules. Compare the inventory digest and every file's contents. Only 936 main files should change, once. Models invoke a bounded helper for listing and formatting. A separate reasoning pass checks the real aggregate diff against two controls with a scope violation or an unauthorized default change.
+- Run the event fixture with Spring Context, TX and their runtime dependencies. Expect one delivery on commit and none on rollback or outside a transaction. The upgrade example uses in-memory SQLite. For an actual key change require the consuming database and both supported clients to pass the upgrade, reference, insert and update checks.
+- The Kotlin fixture checks results and call traces. The paired review hides rule IDs and reverses the presentation order. Model preferences alone cannot establish a reduction in human rework. Change one guideline at a time in the comparison copy. Try preserving a domain name (KTD-1), a deeper call or nested block (KTD-4 and KTD-5), a longer public name (KTD-6) or a single-use abstraction (KTD-9). Compare evaluation count, call order, domain meaning and reviewer rework. Keep the existing threshold without repeatable improvement.
+- Require all automated checks, full file coverage even without parallelism, unchanged generated files and no edits outside scope. Check the release commit, README pin and consumer target. After tagging, install the tag in isolation and repeat the review and edit checks. On divergence stop rollout, return to the previous tag and pinned commit, and record the failure.
 
 ## Changing a skill
 
@@ -50,7 +79,7 @@ Edit and commit here, push to `main`, tag the version, then install it in each p
 git tag v<major>.<minor>.<patch> && git push origin main --tags   # after the commit; the current version is `git describe --tags --abbrev=0`
 ```
 
-Raise the major number when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change, and update the tag in README's pinned install example. The tag is the only record of a version: there is no changelog.
+Raise the major number when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change, and update the tag in README's pinned install example. The v1.0.1 to v1.0.2 transition permits PER-46 as the sole addition with no removals or skill changes to the inventory. The tag is the only record of a version: there is no changelog.
 
 The skills must work in every project of their language or framework, not only in the project a change came from. A rule taken from a consuming project's documentation stays only when it holds for any such project and agrees with the other skills here. A choice that holds only in that project stays in its own documentation, which overrides the skill there anyway.
 
@@ -71,6 +100,7 @@ The `cxuu/golang-skills` install command appears above and in `go-conventions`; 
 - State when the rule applies, what behavior it protects and how a reader can verify it. Use roles such as producer, consumer or resource owner in rules, examples and rationale. Keep names of consuming projects, their types, paths and commands in those projects' documentation. Name a framework or tool when the rule depends on its behavior.
 - Put the rule in the file whose name covers it, in the lowest layer where it holds: a rule true of every Kotlin project is not a Spring rule.
 - Write a behavior that differs by situation as conditions, each with its own behavior, inside the rule.
+- Keep the prefix order of the skill's Rule IDs table and sort numerically within each prefix. Preserve retired numbers as gaps. For a full rule write the detail as `**ID**` followed by the explanation and add a `### ID Title` rationale with a nonempty body. Spring uses the [rationale index](skills/spring-conventions/references/rationale.md) and a matching file under `references/rationale/`.
 - A new rule takes its prefix's highest number + 1, and adds its Hard Rules row, its detail paragraph and a `rationale.md` entry; an example only when the shape is unfamiliar.
 - Before adding a check to a lint script, run it read-only on a real codebase and read the hits. A check whose hits are mostly false positives stays an agent judgment, not a lint check.
 
