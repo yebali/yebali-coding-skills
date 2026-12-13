@@ -1,6 +1,6 @@
 ---
 name: start-hotfix-issue
-description: Use when the user hands over a PLTF Jira issue to fix as a hotfix on the released version (핫픽스, hotfix, 핫픽스 이슈 시작, 운영 긴급 수정, 배포된 버전 수정) — picks or creates the hotfix/v<version> branch, creates the worktree on a bugfix/ branch from it and drafts the implementation plan as a local HTML page the user comments on; also when the user pastes '[계획 의견] …' copied from that page.
+description: Use when the user hands over a PLTF Jira issue to fix as a hotfix on the released version (핫픽스, hotfix, 핫픽스 이슈 시작, 운영 긴급 수정, 배포된 버전 수정) — picks or creates the versioned hotfix branch, creates the worktree on a bugfix/ branch from it and drafts the implementation plan as a local HTML page the user comments on; also when the user pastes '[계획 의견] …' copied from that page.
 ---
 
 # start-hotfix-issue

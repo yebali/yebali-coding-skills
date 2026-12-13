@@ -1,68 +1,22 @@
 ---
 name: check-tests
-argument-hint: "[all] [strict|select]"
-description: "Use when the user wants the tests of a codebase audited AND completed — the code-versus-test-rules axis, for every language and framework that has a *-conventions skill installed. It edits test code only: tests that break a test rule are fixed, tests the rules require but that do not exist are written and run, judgment items are asked — or, in strict mode, applied as the rules lean. Triggers on \"check tests\", \"test audit\", \"coverage audit\", \"which tests are missing\", \"write the missing tests\", \"are these tests enough\", or a request to scan a branch or the whole codebase for missing or badly written tests. NOT for writing the tests of a change in progress (the convention skill does that while coding), and NOT for production-code violations (use check-conventions)."
+description: "Review test quality or missing coverage, or fix and write tests on request. Questions such as 'are these tests enough?' or '테스트가 충분해?' are read-only reports. For production convention violations use check-conventions. For tests of an ongoing change use the applicable convention skill."
 ---
 
-# Test Check — Code ↔ Test Rules Drift Detection & Fix
+# Test check
 
-Audit tests against the test rules of the convention skills that apply to them, fix the tests that break a rule, and write and run the tests the rules require but the suite lacks. This skill is an engine: it holds no rule and names no language. The files, the rules, the lint and the build commands come from the `## Contract` of each convention skill in scope ([the Contract](../common-conventions/SKILL.md#the-contract-of-a-convention-skill)).
+Usage `/check-tests [all | --base REF] [report | select | strict]`
 
-**Apply policy**: does NOT stop at reporting — fixes every rule-decided finding in a test, **writes every missing test and runs it**, and handles `ask` findings by the apply mode. It **never edits production code**: a new test that fails because production behaves differently from the rule is reported.
+Use the [check-conventions engine](../check-conventions/SKILL.md) including its scope, permission table, impact gate, read-only safeguards, inventories, verification, retries and summary. Resolve mode before any action. `report` is the default for questions and reviews. A request to write tests authorizes only the requested test changes. `all` widens the inventory only.
 
-## It runs on the check-conventions engine
+Use [model selection by task](../coding-workflow/SKILL.md#model-selection-by-task). Listing test files is `fast`. Deriving missing boundary cases from a contract is `reasoning`. Writing an agreed test matrix is `balanced`.
 
-Everything below is [check-conventions](../check-conventions/SKILL.md), unchanged, with the differences this section lists: the Method and model roles, the stacks of convention skills in scope, the two scope modes (`all` or the branch's changes), the apply mode (`strict` / `select`), partitioning and the small-scope shortcut, the record schemas, partition completeness, the re-scan triggers, the `model: opus` verification, coverage verification, the judgment queue and the self-check.
+## Test-specific phases
 
-| check-conventions | Here |
-|---|---|
-| Rules: the *Code rules* files | The *Test rules* files of every skill of the stack — how a test is written, which tests must exist, and the case-selection rules they cite — plus the section of each conventions audit headed "Tests — for `check-tests`" |
-| Files audited | Test files are judged against the rules for how a test is written. Production files in scope are read to decide which tests must exist: each one is compared with the tests that cover it, in or out of the in-scope set |
-| Findings | `fix` and `ask` records on test files, and **missing-test records** |
-| Extra passes (Phase 3) | None |
-| Fix units | Fix units edit test files only. **Test-writing units** write the missing tests |
-| Phase 5 docs sync | Skipped — an added or corrected test cannot drift a doc; the report says so |
+- **Scope and rules** — Load each stack's Test rules, their case-selection references and each conventions audit's “Tests — for `check-tests`” section. Compare every in-scope production file with the tests that exercise it, including existing tests outside the inventory as read-only context. Audit in-scope test files against the test rules. No duplication pass or documentation sync.
+- **Missing-test records** — Collect `target file · rule ID · target behavior · input → expected result and side effects` for each case. Derive expectations from a contract, worked example or independent model. Verify each case in context. Drop cases already covered and report genuine uncertainty as `ask`.
+- **Report** — Give locations, gaps, proposed cases, priorities, verification and coverage counts. In `report` stop here without writing tests, fixing lint, running commands that modify the tree, or creating build artifacts.
+- **Edit** — In `select` or `strict` apply the engine's permission rules to existing tests and verified missing cases. One writer owns each build unit's tests and shared helpers. Never edit production, configuration, docs or unrelated tests. Never run a production-wide fixer. Report any need for changes outside test ownership.
+- **Run** — Use the stack's build and test commands for affected units, covering written or edited tests and tests for the same classes. Report failures with output, including mismatches in production behavior. Never weaken expectations to pass.
 
-## Missing-test records
-
-- **Record** — `test file (existing or to create) · rule ID · action fix · target · cases to add (one line each: input → expected)`. The conventions audit says what a target is and names the rules that require the test. The cases come from the case-selection rule the test rules cite; an expected result comes from the contract, a worked example or an independent model, never from running the code.
-- **Scan** — each partition agent returns the records of its production files together with its findings on test files.
-- **Verify** — the `model: opus` verifier judges each record like any other: it keeps, trims or drops cases — a case that duplicates what an existing test already proves is dropped — and adds nothing the scan did not report.
-- **Write** — after the rule fixes, dispatch test-writing units (`general-purpose`, `model: sonnet`) with the verified case lists, split as the conventions audit says, and never finer than one unit per build unit: concurrent agents in one build unit conflict on its shared test helpers. Each unit receives its records and its stack's test rules, and writes the tests and nothing else — no production edits, no commit, no build or test run.
-- **Run** — the orchestrator runs each skill's *Build and test* commands on the build units that were edited: the tests written or edited in this run and the tests covering the same classes. A new test that fails because production behaves differently from the rule is reported with its output, not "fixed" by weakening its assertion.
-
-## Output Format
-
-```
-## Test Check Result — entire project
-
-### Tests fixed (N)
-**1. {title}** — `file:line` · rule {ID} · change: {applied old → new}
-
-### Tests written (N)
-**1. {target}** — rule {ID} · `test file` · cases: {list} · result: pass / reported failure
-
-### Judgment items (N)
-**1. {title}** — `file:line` · rule · question · answer (`select`) or `(Recommended)` option (`strict`) · applied change (or "left as is")
-
-### Summary
-| Category | Count |
-|----------|-------|
-| Tests fixed | N |
-| Tests written / failing | N / N |
-| Judgment items / applied | N / N |
-| Scan records verified (fix / ask / drop) | N / N / N |
-| Re-scans with Opus (trigger: partitions or files) | N |
-| Convention skills in scope | {names, by stack} |
-| Scope mode | default (base: <detected branch>) / all |
-| Apply mode | strict / select |
-| Inspected files / in-scope (production · test) | per stack N / N · N / N (coverage confirmed) |
-```
-
-## Self-check
-
-Before reporting, confirm the check-conventions self-check, and:
-- The rules came from the *Test rules* files and the "Tests — for `check-tests`" sections read in this run.
-- Every production file in scope was compared with its tests, and every missing-test record passed the verifier.
-- Missing tests were written by units no finer than one per build unit, and the orchestrator ran them.
-- No production file was edited; every failing new test is in the report with its output.
+Include proposed, written, fixed, failed and unrun tests separately in the engine summary. Verify that every production target was compared with its tests and that no file outside the authorized test scope changed.

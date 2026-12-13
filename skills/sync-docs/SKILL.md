@@ -1,10 +1,11 @@
 ---
 name: sync-docs
-argument-hint: "[restructure | write <topic>]"
 description: "Use when the user asks to sync, audit, restructure or write a project's markdown docs (README, AGENTS.md / CLAUDE.md, docs/) so that they match the code and an AI agent can find and trust what it needs — the docs-versus-code axis, in a project of any language. Triggers on \"sync docs\", \"docs audit\", \"check docs against code\", \"are the docs up to date\", \"outdated docs\", \"stale docs\", \"docs drift\", \"restructure the docs\", \"make the docs agent-friendly\", \"document this module\"; also invoked by check-conventions Phase 5 (scoped mode) after code fixes. Auto-applies doc fixes and never edits code. NOT for code-versus-convention violations (use check-conventions)."
 ---
 
 # Sync Docs — docs ↔ code, shaped for an agent reader (AUTO-APPLY)
+
+Usage `/sync-docs [restructure | write <topic>]`
 
 Reconcile the repository's markdown **docs** with the **code**, and keep them in the shape an AI agent can use: found by a grep, read one section at a time, and trusted without re-reading the code. The doc fixes are **auto-applied** — invocation itself is the approval. This skill **never edits code**.
 
@@ -13,9 +14,9 @@ Reconcile the repository's markdown **docs** with the **code**, and keep them in
 ## Method
 
 - **Output language**: write the report in the user's language; headings stay in English. A doc keeps the language it is written in.
-- **Dispatch**: one read-only `Explore` subagent per scope, all dispatched in one single message. If a subagent lacks a tool, instruct a Bash `find`/`grep` fallback (use `grep -F` or bracketed classes for patterns containing a paren).
+- **Execution** — Follow [coding-workflow](../coding-workflow/SKILL.md#execution-and-verification). Use `fast` for exact path inventories, `reasoning` to resolve conflicting sources and `balanced` for authorized updates to verified facts. Each scan is read-only. Run the same units sequentially when delegation is unavailable or unauthorized. Use available file and search tools.
 - **Scopes and the docs profile are derived from the filesystem on every run** — never from a remembered list.
-- **Model tiers and retries**: [coding-workflow](../coding-workflow/SKILL.md#parallel-dispatch--model-tiering) owns them. Phase 2 scope agents and Phase 2B batch agents return candidates the session merges → `model: sonnet`; edit-applying agents choose wording → inherit.
+- **Coverage** — Retry missing paths once and identify any gaps. Assign each document one writer after verification.
 
 ## Operating principle
 
@@ -47,9 +48,9 @@ Exclude `.git/**`, `build/**`, `vendor/**`, `node_modules/**`, and agent skill o
 
 Before dispatch, list each scope's `.md` files and skim their openings to build a claim map (versions, type and package names, tables, enum values, configuration keys, migrations, commands, cross-links).
 
-## Phase 2 — Detect drift (one agent per scope, parallel)
+## Phase 2 — Detect drift by scope
 
-**Dispatch one Explore agent per scope**, all in a single message. #agents = #scopes; don't cap, don't collapse (unless a scope has no docs). Each agent's brief, `{scope}` substituted:
+Perform one read-only review per nonempty scope using this brief with `{scope}` substituted:
 
 > Audit the `{scope}` documentation against code in `{code-root}`. Doc root: `{docs-root}`. Report only drift — mismatches, contradictions, missing coverage the code makes obvious. Use `file:line`. Don't list things in sync.
 
@@ -70,7 +71,7 @@ Merge all agents' findings before Phase 2B.
 
 Phase 2 compares docs ↔ code; 2B compares the docs with the `DOC` rules, with each other and with themselves. The session measures sizes and reachability itself (§1, §2); the rest fans out by batch:
 
-- Split the doc set into batches of ≤ ~200 KB (`wc -c`), keeping a directory's docs together, and dispatch one `Explore` agent per batch in one message.
+- Split the doc set into batches of about 200 KB, keeping each directory together. Review each batch read-only.
 - Give every agent the `DOC` Hard Rules table and the heading index of the whole set (`grep -nE '^#{1,3} ' <docs>`) so it can check a block against a same-topic section outside its batch.
 - Each agent returns its §3 – §5 items; the session merges duplicate clusters that share a block across batches, then picks each cluster's owner.
 
@@ -94,7 +95,7 @@ Classify internally (for ordering, reporting and flagging what cannot be auto-fi
 - 🟡 **Stale details and structure** — renamed types, moved files, outdated examples, small factual errors, and the "Auto" items of 2B. Apply.
 - ⚪ **Judgment calls** — apply the most-likely-correct interpretation from the code; if truly undecidable, leave it untouched and record it in `Items to confirm`.
 
-Edit rules: every edit and every added line follows the `DOC` rules; otherwise preserve the doc's tone, ordering and heading style; update all docs touched by one change in the same pass. Dispatch **one `general-purpose` agent per scope** in parallel to apply that scope's fixes (root-scope cross-link fixes belong to the root scope's agent), each with the `DOC` Hard Rules table in its prompt. After all moved topics and incoming references are updated, run the repository's docs check script if it has one.
+Every edit follows the `DOC` rules. Preserve tone, order and headings. Use one writer per scope and one owner for cross-links. Verify all moved topics and incoming references, then run the repository documentation check if present.
 
 ## Phase 4 — Report
 

@@ -1,6 +1,6 @@
 ---
 name: rebase
-description: Use when the user asks to rebase the current branch onto its base branch (리베이스, rebase, base 브랜치 최신으로 따라잡기, /rebase [<branch>]) in any repository and language.
+description: Use when the user asks to rebase the current branch onto its base branch (리베이스, rebase, base 브랜치 최신으로 따라잡기, /rebase [branch]) in any repository and language.
 ---
 
 # rebase
