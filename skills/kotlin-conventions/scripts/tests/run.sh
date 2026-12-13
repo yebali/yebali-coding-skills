@@ -63,4 +63,17 @@ check "whole tree: kotlin-lint hits = markers" \
 check "whole tree: KTS-7 hits = markers" "$(marks KTS-7 $X/*.kt)" "$(hits KTS-7 blank-line-before-return.sh)"
 check "no rule of a framework skill is reported" "" "$(bash "$S/kotlin-lint.sh" | grep -E '\[' | grep -vE '\[KT[SDRT]-[0-9]+\]')"
 
+file="$X/주문 draft.kt"
+cp "$X/FinalReturn.kt" "$file"
+bash "$S/blank-line-before-return.sh" --fix "$file" >/dev/null
+check "KTS-7 space in path" 0 "$?"
+check "KTS-7 repeat fix" $'---\ninserted 0 blank line(s)' "$(bash "$S/blank-line-before-return.sh" --fix "$file")"
+
+bad="$X/"$'one\ntwo.kt'
+cp "$X/FinalReturn.kt" "$bad"
+bash "$S/blank-line-before-return.sh" --fix "$file" "$bad" >/dev/null 2>&1
+check "newline aborts before writes" 2 "$?"
+bash "$S/kotlin-lint.sh" >/dev/null 2>&1
+check "whole-tree scan refuses ambiguous paths" 2 "$?"
+
 exit "$fail"

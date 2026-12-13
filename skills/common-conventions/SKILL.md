@@ -38,7 +38,9 @@ bash <common-conventions>/scripts/changed-files.sh '\.kt$'          # files chan
 bash <common-conventions>/scripts/changed-files.sh --all '\.go$'    # every matching file of the repository
 ```
 
-Run it from the project's repository. It prints repository-relative paths and, without `--all`, `base: <branch>` on stderr. Each convention skill's Contract gives the pattern for its files; a skill that needs the branch's changes calls this script and never detects the base itself.
+Run in the target repository. Use `--base REF` for an explicit comparison, including a known PR target. Otherwise the script reads `branch.<current>.gh-merge-base` saved by the issue starters, preferring its remote copy. It falls back to the nearest merge base among local and origin develop, main, master, release and hotfix branches. It reports `base: <ref>` and warns on ties with distinct merge bases. If none exists, `base: none` includes only working changes and untracked files. `--all` skips comparison and excludes `--base`.
+
+Output paths are relative to the repository root. Use `-z` and NUL-aware consumers for machine input. Never split file lists on whitespace. Line output rejects embedded newlines. Exit 0 includes no matches. Exit 2 means invalid arguments, Git failure or an unusable scope. Stop on errors. Preserve the chosen base across listing and lint. Use the same eligible paths for verification and edits, excluding generated and build files.
 
 ## The Contract of a convention skill
 

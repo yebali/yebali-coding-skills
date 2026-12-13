@@ -57,6 +57,7 @@ git -C "$R" fetch origin "$base" || exit 1
 git -C "$R" show-ref --verify --quiet "refs/heads/$br" && { echo "STOP: local branch $br already exists"; exit 1; }
 git -C "$R" ls-remote --exit-code --heads origin "$br" >/dev/null && { echo "STOP: origin/$br already exists"; exit 1; }
 git -C "$R" worktree add --no-track -b "$br" "$wt" "origin/$base" || exit 1
+# The audit commands use this target for branch scope, including QA and hotfix branches.
 git -C "$R" config "branch.$br.gh-merge-base" "$pr"
 git -C "$R" config "branch.$br.description" "PR: $pr${after:+ · after merge: $after}"
 ```

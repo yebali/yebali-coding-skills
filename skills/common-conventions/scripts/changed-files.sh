@@ -1,38 +1,86 @@
 #!/usr/bin/env bash
-# The files of a repository that match a pattern — the scope every convention skill and shared command starts
-# from. Run from anywhere inside the repo.
-#
-#   bash changed-files.sh '<ERE>'         # the files changed on the current branch whose path matches <ERE>
-#   bash changed-files.sh --all '<ERE>'   # every file of the repository whose path matches <ERE>
-#   → stdout: repo-relative paths, one per line. Changed = committed since the base branch, modified in the
-#     working tree (staged or not) or untracked; deletions are left out. Empty = nothing matches.
-#   → stderr, without --all: `base: <branch>` (`base: none` when no integration branch exists; then only the
-#     working tree and untracked files count). Exits 0, or 2 when the pattern is missing.
-#
-# Base: of develop, main, master and their origin/ copies, the one whose merge-base with HEAD has the fewest
-# commits ahead — the branch this one forked from.
+# List matching repo-relative files. Use -z when passing paths to another command.
+# Exit 0 includes an empty set. Exit 2 means the scope could not be determined.
 set -uo pipefail
-all=0; pattern=""
-for a in "$@"; do
-  case "$a" in --all) all=1 ;; *) pattern=$a ;; esac
+fail() { echo "changed-files: $*" >&2; exit 2; }
+usage() { fail "usage: changed-files.sh [--all | --base REF] [-z] '<ERE>'"; }
+all=0; zero=0; base=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --all) all=1 ;;
+    --base) shift; [ -n "${1:-}" ] || usage; base=$1 ;;
+    -z|--null) zero=1 ;;
+    --) shift; break ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+  shift
 done
-[ -n "$pattern" ] || { echo "usage: changed-files.sh [--all] '<ERE>'" >&2; exit 2; }
-cd "$(git rev-parse --show-toplevel)" || exit 0
+[ "$#" = 1 ] && [ -n "$1" ] || usage
+[ "$all" = 0 ] || [ -z "$base" ] || usage
+pattern=$1
+[[ "" =~ $pattern ]] || [ "$?" = 1 ] || fail "invalid pattern: $pattern"
+root=$(git rev-parse --show-toplevel) && cd "$root" || fail "not in a work tree"
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
 
+# The issue starters store the PR target on the branch. Prefer its remote copy.
+choose_base() {
+  local cur configured c mb ahead best=-1 tied=""
+  cur=$(git symbolic-ref --short -q HEAD) || cur=""
+  if [ -z "$base" ] && [ -n "$cur" ]; then
+    configured=$(git config --get "branch.$cur.gh-merge-base") || [ "$?" = 1 ] || exit 2
+    if [ -n "$configured" ]; then
+      base=$configured
+      if git show-ref --verify --quiet "refs/remotes/origin/$configured"; then base=origin/$configured; fi
+    fi
+  fi
+  if [ -n "$base" ]; then
+    target=$(git rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "unknown base: $base"
+    anchor=$(git merge-base "$target" HEAD) || fail "no common commit with $base"
+    return
+  fi
+  git for-each-ref --format='%(refname:short)' refs/heads refs/remotes/origin > "$tmp/refs" || exit 2
+  while IFS= read -r c; do
+    [ "$c" != "$cur" ] || continue
+    case "${c#origin/}" in develop|main|master|release|hotfix/*) ;; *) continue ;; esac
+    mb=$(git merge-base "$c" HEAD) || { [ "$?" = 1 ] && continue; exit 2; }
+    ahead=$(git rev-list --count "$mb..HEAD") || exit 2
+    if [ "$best" -lt 0 ] || [ "$ahead" -lt "$best" ]; then
+      best=$ahead; base=$c; anchor=$mb; tied=""
+    elif [ "$ahead" = "$best" ] && [ "$mb" != "$anchor" ]; then
+      tied="$tied $c"
+    fi
+  done < "$tmp/refs"
+  [ -z "$tied" ] || echo "warning: ambiguous bases $base$tied; use --base to confirm" >&2
+}
+
+anchor=""
 if [ "$all" = 1 ]; then
-  git ls-files --cached --others --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done
+  git ls-files -z --cached --others --exclude-standard > "$tmp/paths" || exit 2
 else
-  cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); base=""; basemb=""; best=-1
-  for c in develop main master origin/develop origin/main origin/master; do
-    git rev-parse --verify --quiet "$c" >/dev/null 2>&1 || continue
-    [ "$c" = "$cur" ] && continue
-    mb=$(git merge-base "$c" HEAD) || continue
-    ahead=$(git rev-list --count "$mb..HEAD")
-    if [ "$best" -lt 0 ] || [ "$ahead" -lt "$best" ]; then best=$ahead; base=$c; basemb=$mb; fi
-  done
+  if git rev-parse --quiet --verify HEAD >/dev/null; then
+    choose_base
+    if [ -n "$anchor" ]; then
+      git diff --name-only --diff-filter=d -z "$anchor" HEAD -- > "$tmp/paths" || exit 2
+    fi
+    git diff --name-only --diff-filter=d -z HEAD -- >> "$tmp/paths" || exit 2
+  else
+    [ -z "$base" ] || fail "cannot compare an unborn HEAD to $base"
+    git ls-files -z --cached > "$tmp/paths" || exit 2
+  fi
+  git ls-files -z --others --exclude-standard >> "$tmp/paths" || exit 2
   echo "base: ${base:-none}" >&2
-  { [ -n "$basemb" ] && git diff --diff-filter=d --name-only "$basemb..HEAD"
-    git diff --diff-filter=d --name-only HEAD
-    git ls-files --others --exclude-standard; }
-fi | sort -u | grep -E -- "$pattern"
+fi
+
+LC_ALL=C sort -zu "$tmp/paths" > "$tmp/sorted" || exit 2
+while IFS= read -r -d '' f; do
+  [[ -f "$f" && ! -L "$f" && "$f" =~ $pattern ]] || continue
+  if [ "$zero" = 1 ]; then
+    printf '%s\0' "$f" || exit 2
+  else
+    [[ "$f" != *$'\n'* ]] || fail "newline in path; use -z"
+    printf '%s\n' "$f" || exit 2
+  fi
+done < "$tmp/sorted"
 exit 0

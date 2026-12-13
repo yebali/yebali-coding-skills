@@ -60,18 +60,9 @@ REST=$(mktemp) REPO=$(mktemp) PROPS=$(mktemp) SVCBEAN=$(mktemp)
 trap 'rm -f "$ALL" "$MAIN" "$TEST" "$SRC" "$REPO_IMPL" "$SVC" "$OUT" "$REST" "$REPO" "$PROPS" "$SVCBEAN"' EXIT
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
-# every argument becomes a ROOT-relative path, whatever the current directory
-for f in "$@"; do
-  case "$f" in *.kt) [ -f "$f" ] || continue ;; *) continue ;; esac
-  case "$f" in */*) d=${f%/*} ;; *) d=. ;; esac
-  f=$(cd "$d" && pwd -P)/${f##*/}
-  printf '%s\n' "${f#"$ROOT"/}"
-done > "$ALL"
+. "$(dirname "$0")/list-sources.sh" || exit 2
+list_sources "$@" > "$ALL" || exit 2
 cd "$ROOT" || exit 2
-if [ "$#" -eq 0 ]; then
-  find . -name '*.kt' -not -path '*/build/*' \( -path '*/src/main/kotlin/*' -o -path '*/src/test/kotlin/*' \) |
-      sed 's#^\./##' | sort > "$ALL"
-fi
 grep -E '(^|/)src/main/kotlin/' "$ALL" > "$MAIN"
 grep -E '(^|/)src/test/kotlin/' "$ALL" > "$TEST"
 cat "$MAIN" "$TEST" > "$SRC"

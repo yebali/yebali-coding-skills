@@ -46,4 +46,34 @@ check "lint: a module without a config gets the GO-8 set, one with a config its 
 check "lint: a reported vulnerability fails the module" "1" "$(VULN_RC=3 lint)"
 check "lint: govulncheck that cannot run does not fail the module" "0" "$(VULN_RC=1 lint)"
 
+# Capture the real write targets, including the path boundaries.
+cat > "$B/gofmt" <<'FORMAT'
+#!/bin/bash
+if [ "$1" = -w ]; then
+  shift
+  [ "${1:-}" != -- ] || shift
+  printf '%s\0' "$@" >> "$LOG"
+fi
+FORMAT
+export LOG=$T/format.log
+echo '// modified' >> svc/api/kind_string.go
+mkdir -p "other module"
+echo 'module other' > 'other module/go.mod'
+echo 'package api' > 'other module/주문 draft.go'
+for mode in '' --all; do
+  : > "$LOG"
+  bash "$S/go-lint.sh" --list -z $mode > "$T/expected" || exit 1
+  check "fix status $mode" 0 "$(lint --fix $mode)"
+  cmp -s "$LOG" "$T/expected"
+  check "list equals formatter input $mode" 0 "$?"
+  check "space survives and generated excluded $mode" "other module/주문 draft.go" "$(bash "$S/go-lint.sh" --list $mode | grep -E 'draft|kind_string')"
+done
+git add svc own 'other module' && commit modules
+git branch release
+echo '// update' >> svc/api/kind_string.go
+: > "$LOG"
+check "generated only: clean" 0 "$(lint --fix --base release)"
+check "generated only: no writes" 0 "$(wc -c < "$LOG" | tr -d ' ')"
+check "bad base propagates" 2 "$(lint --base missing)"
+
 exit "$fail"

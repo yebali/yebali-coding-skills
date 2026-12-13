@@ -32,18 +32,9 @@ if [ "${1:-}" = "--fix" ]; then MODE=--fix; shift; fi
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
 FILES=$(mktemp)
 trap 'rm -f "$FILES"' EXIT
-# every argument becomes a ROOT-relative path, whatever the current directory
-for f in "$@"; do
-    case "$f" in *.kt) [ -f "$f" ] || continue ;; *) continue ;; esac
-    case "$f" in */*) d=${f%/*} ;; *) d=. ;; esac
-    f=$(cd "$d" && pwd -P)/${f##*/}
-    printf '%s\n' "${f#"$ROOT"/}"
-done > "$FILES"
-cd "$ROOT"
-if [ "$#" -eq 0 ]; then
-    find . \( -path "*/src/main/kotlin/*" -o -path "*/src/test/kotlin/*" \) -name "*.kt" -not -path "*/build/*" |
-        sed 's#^\./##' | sort > "$FILES"
-fi
+. "$(dirname "$0")/list-sources.sh" || exit 2
+list_sources "$@" > "$FILES" || exit 2
+cd "$ROOT" || exit 2
 if [ ! -s "$FILES" ]; then
     echo "blank-line-before-return: no Kotlin source file was scanned" >&2
     exit 2
@@ -110,9 +101,16 @@ if [ "$MODE" != "--fix" ]; then
 fi
 
 # Fix mode: one awk rewrite per affected file, not per scanned file.
-printf '%s\n' "$hits" | awk -F: 'NF==2 {a[$1] = a[$1] " " $2} END {for (f in a) print f a[f]}' |
-    while read -r file lines; do
-        marks=$(printf '%s' "$lines" | tr ' ' ',')
+printf '%s\n' "$hits" | awk '
+    /:[0-9]+$/ {
+        n = $0; sub(/^.*:/, "", n); sub(/:[0-9]+$/, "")
+        a[$0] = a[$0] " " n
+    }
+    END { for (f in a) print substr(a[f], 2) ":" f }
+' | while IFS= read -r entry; do
+        file=${entry#*:}
+        lines=${entry%%:*}
+        marks=${lines// /,}
         tmp="$file.tmp$$"
         awk -v marks="$marks" '
             BEGIN { split(marks, m, ","); for (i in m) if (m[i] != "") want[m[i] + 0] = 1 }

@@ -51,7 +51,7 @@ A prefix names one document.
 
 ## Checking code
 
-**Before you say done** on a Go change: `go-lint.sh` exits 0 and `go test -race -shuffle=on` passes in every module you touched. Exit 2 means a tool or `common-conventions` is missing — report it, never read it as clean.
+**Before you say done** on a Go change: `go-lint.sh` exits 0 and `go test -race -shuffle=on` passes in every module you touched. Exit 2 means a scope error, a missing tool or missing `common-conventions` — report it, never read it as clean.
 
 ```bash
 bash <go-conventions>/scripts/go-lint.sh          # Go modules changed on this branch, as their CI lints them
@@ -60,7 +60,7 @@ bash <go-conventions>/scripts/go-lint.sh --list   # only print the in-scope .go 
 go test -race -shuffle=on ./...                   # GOT-6, from the module root
 ```
 
-Run the script from the project's repository. Per module it runs `make lint` when the Makefile has that target, otherwise `gofmt -l`, `go vet` and `golangci-lint run` — with the module's own configuration, or with [`assets/golangci.yml`](assets/golangci.yml) (the GO-8 linter set) when the module has none. It then runs `govulncheck ./...` when that tool is installed; a vulnerability it reports fails the module, and without the tool the output says it was skipped. Exit 0 is clean or `no Go module in scope`, 1 a module failed, 2 a tool is missing. `vendor/`, `build/` and `testdata/` are out of scope, and `--list` also leaves out generated files (`// Code generated … DO NOT EDIT.`). An audit that also fixes is the `check-conventions` skill.
+Run from the repository. Pass the same `--base REF` or `--all` to every invocation. Only modules containing eligible files are selected. Use `--list -z` for NUL-delimited paths. Inspect project targets for side effects before a read-only report. Per module it runs `make lint` when the Makefile has that target, otherwise `gofmt -l`, `go vet` and `golangci-lint run` — with the module's own configuration, or with [`assets/golangci.yml`](assets/golangci.yml) (the GO-8 linter set) when the module has none. It then runs `govulncheck ./...` when that tool is installed; a vulnerability it reports fails the module, and without the tool the output says it was skipped. Exit 0 is clean or `no Go module in scope`, 1 a module failed, 2 a scope or tool error. `vendor/`, `build/` and `testdata/` are out of scope, and both `--list` and `--fix` exclude generated files (`// Code generated … DO NOT EDIT.`). An audit that also fixes is the `check-conventions` skill.
 
 ## Contract
 
@@ -68,11 +68,11 @@ Run the script from the project's repository. Per module it runs `make lint` whe
 |---|---|
 | Applies when | The repository holds a `go.mod` |
 | Builds on | `common-conventions` |
-| In-scope files | `bash <go-conventions>/scripts/go-lint.sh --list [--all]` — `*.go` and `*_test.go` outside `build/`, `vendor/` and `testdata/`, without generated files |
+| In-scope files | `bash <go-conventions>/scripts/go-lint.sh --list [--all or --base REF] [-z]` — `*.go` and `*_test.go` outside `build/`, `vendor/` and `testdata/`, without generated files |
 | Code rules | `references/design.md` |
 | Test rules | `references/testing.md`; case selection by `common-conventions` TD-1 |
 | Conventions audit | `references/conventions-audit.md` |
 | Structure audit | — |
-| Lint | Report: `scripts/go-lint.sh` (`--all` for every module; exit 0 clean or no Go module in scope, 1 a module failed — a lint hit or a reported vulnerability, 2 a tool missing). Fix: `scripts/go-lint.sh --fix` runs `gofmt -w`; every other hit is edited by hand |
+| Lint | Report: `scripts/go-lint.sh` (`--all` for every module; exit 0 clean or no Go module in scope, 1 a module failed — a lint hit or a reported vulnerability, 2 scope or tool error). Fix: `scripts/go-lint.sh --fix` runs `gofmt -w`; every other hit is edited by hand |
 | Build and test | `go test -race -shuffle=on ./<pkg>/...` from the module root, on the edited packages |
 | Docs profile | Modules: each directory with a `go.mod`; packages under `cmd/` and `internal/`. Versions: `go.mod`. Configuration keys: environment reads (`os.Getenv`, an env-tagged config struct) and flags. Commands: `Makefile` targets and `go` commands |
