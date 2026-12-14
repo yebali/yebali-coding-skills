@@ -12,7 +12,7 @@ There are three kinds of skill. Every installed skill is also a slash command un
 |---|---|---|
 | Convention skills — hold the rules, applied while code is written | `common-conventions`, `kotlin-conventions`, `spring-conventions`, `go-conventions`, `coding-workflow` | for what they cover |
 | Audit commands — check a codebase against the convention skills, on request | `check-conventions`, `check-tests`, `check-structure`, `sync-docs` | verb first |
-| Branch commands — start and maintain the branch a change is made on | `start-dev-issue`, `start-qa-issue`, `start-hotfix-issue`, `rebase` | verb first |
+| Branch commands — start and maintain the branch a change is made on | `start-dev-issue`, `start-qa-issue`, `start-hotfix-issue`, `rebase`, `recommit` | verb first |
 
 ```
 spring-conventions ──► kotlin-conventions ──► common-conventions ◄── go-conventions
@@ -20,7 +20,7 @@ spring-conventions ──► kotlin-conventions ──► common-conventions ◄
       coding-workflow · check-conventions · check-tests · check-structure · sync-docs
       (reach a language or framework skill only through its Contract table)
 
-start-qa-issue · start-hotfix-issue ──► start-dev-issue        rebase (stands alone)
+start-qa-issue · start-hotfix-issue ──► start-dev-issue        recommit ──► rebase
 ```
 
 ### Convention skills
@@ -64,6 +64,7 @@ They have no link to the convention skills.
 | `/start-qa-issue <issue>` | Starts an issue found during QA on a `bugfix/` branch from `origin/release`, with the same HTML plan page. |
 | `/start-hotfix-issue <issue>` | Picks or creates the `hotfix/v<version>` branch and starts the fix on a `bugfix/` branch from it, with the same HTML plan page. |
 | `/rebase [<branch>]` | Fetches and rebases with `--autostash`. A conflict is put to the user as a choice, never resolved; it then checks for duplicate migration numbers and compiles. Works in any repository. |
+| `/recommit [<count>]` | Regroups the branch's own commits and uncommitted changes into logical commits, 3 or 4 unless a count is given. It asks before rewriting, keeps a backup ref, and never pushes. Works in any repository. |
 
 The plan steps and the `plan.html` template live once, in `start-dev-issue`; the other `start-*` commands follow them with their own base and PR target. The `start-*` commands are written for the PLTF Jira project and the `platform-backend` repository. The plan page of `/start-dev-issue` takes its comment widget from the `draft-designs` skill of `yebali-work-skills` when that skill is installed beside it, and is written without the widget otherwise.
 
@@ -73,7 +74,7 @@ The skills install with the [`skills`](https://skills.sh/) CLI through `npx`; no
 
 ```bash
 npx skills add yebali/yebali-coding-skills -g -y            # the latest version, every skill, for the user
-npx skills add 'yebali/yebali-coding-skills#v1.0.2' -g -y   # one version, by its tag
+npx skills add 'yebali/yebali-coding-skills#v1.1.0' -g -y   # one version, by its tag
 npx skills add yebali/yebali-coding-skills -l               # list the skills without installing
 ```
 
@@ -83,7 +84,7 @@ npx skills add yebali/yebali-coding-skills -l               # list the skills wi
 - Update with `npx skills update -g`, or run the install command again. A pinned install is moved by installing another tag.
 - A skill this repository has removed or renamed stays installed until it is removed: `npx skills remove <name> -g -y`.
 
-Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change. The v1.0.2 release includes PER-46 as a one-time exception to the minor version rule.
+Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change.
 
 For Go code, also install the community-standard skills `go-conventions` builds on — every `cxuu/golang-skills` skill except `go-functional-options`, which `GO-6` replaces. `go-conventions` prints this command when they are missing and never installs them itself.
 

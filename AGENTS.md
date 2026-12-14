@@ -19,6 +19,7 @@ skills/
   start-qa-issue/       SKILL.md
   start-hotfix-issue/   SKILL.md
   rebase/               SKILL.md
+  recommit/             SKILL.md
 ```
 
 | Path | Holds |
@@ -79,7 +80,7 @@ Edit and commit here, push to `main`, tag the version, then install it in each p
 git tag v<major>.<minor>.<patch> && git push origin main --tags   # after the commit; the current version is `git describe --tags --abbrev=0`
 ```
 
-Raise the major number when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change, and update the tag in README's pinned install example. The v1.0.1 to v1.0.2 transition permits PER-46 as the sole addition with no removals or skill changes to the inventory. The tag is the only record of a version: there is no changelog.
+Raise the major number when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change, and update the tag in README's pinned install example. The tag is the only record of a version: there is no changelog.
 
 The skills must work in every project of their language or framework, not only in the project a change came from. A rule taken from a consuming project's documentation stays only when it holds for any such project and agrees with the other skills here. A choice that holds only in that project stays in its own documentation, which overrides the skill there anyway.
 
