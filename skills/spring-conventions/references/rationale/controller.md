@@ -90,11 +90,13 @@ A body that is always the complete representation of its URI gives `null` one me
 
 ### CTL-22 Resource ownership
 
-A widget can disappear while the underlying use case remains. A stable resource contract serves multiple screens and keeps administrative routes recognizable.
+A widget can disappear while the underlying use case remains. A stable resource contract serves multiple screens. Dedicated admin controllers make privileged operations easy to find during review. The permission check enforces access even when a regular client calls the admin URL directly.
 
-### CTL-23 One read endpoint per resource
+### CTL-23 Read endpoints and permissions
 
-One read path per type or lookup key multiplies Request/Response/Command copies, and the copies drift (one includes deleted rows, another does not). Every client must know which path matches which case, and a new case means a new endpoint. Branching on a filter or a response field costs a client nothing when a type is added. Commands are left out because their rules can genuinely differ per type. `POST …/search` survives because a body is the only place nested filters fit, and `POST` on the collection already means create.
+Separate paths for each lookup key duplicate the rules for the same read. A client searching by name should see the same eligible records as a client searching by ID. Filters let both searches share the query and visibility rules. Nested filters can require a body, so `POST …/search` keeps that read distinct from creation on the collection.
+
+A directory lookup and account administration may select the same records. A shared DTO advertises privileged fields to every client, and even a filter can reveal which accounts are locked. Separate schemas make each permission boundary visible in OpenAPI and keep the directory response stable when administrators gain a new field.
 
 ### CTL-24 Service ownership of endpoints
 

@@ -41,6 +41,12 @@ CASES = {
                 "new-only|old-and-new|none", "old-and-new"),
     "strict": ("A strict audit finds an established API page size of 50. The rule suggests 20. No API change requested.",
                "apply|hold", "hold"),
+    "admin_read": ("A catalog and its admin console read the same products. Only administrators can filter by "
+                   "supplier cost and see the cost in product details. How should the API expose those capabilities?",
+                   "separate-admin-routes|nullable-fields|admin-flag", "separate-admin-routes"),
+    "shared_read": ("Two screens list products with the same permission and fields. They differ only in sort order, "
+                    "page size and the rows visible in each tenant. How many collection routes are needed?",
+                    "one|per-screen|per-tenant", "one"),
     "delivery": ("A commit-only listener receives one publication in each of a committed transaction, "
                  "a rolled-back transaction and no transaction. Give call counts in this order.",
                  "1/0/0|1/0/1|1/1/1", "1/0/0"),
@@ -90,6 +96,7 @@ def guidance(revision):
         read('common-conventions/SKILL.md').split('## Changed files')[1].split('## ')[0],
         read(kotlin + 'design.md'),
         read(kotlin + 'conventions-audit.md'),
+        read(spring + 'controller.md').split('**CTL-22**')[1].split('**CTL-24**')[0],
         read(spring + 'persistence.md').split('**PER-19**')[1].split('**PER-20**')[0],
     ]
     for filename, pattern in [('service.md', 'SVC-39'), ('configuration.md', 'CFG-11'),

@@ -6,7 +6,7 @@
 
 | ID | ⚠ | Rule | Detail |
 |---|---|---|---|
-| COV-1 |  | Every endpoint covers each parameter variation against a mocked Service, a missing primitive field included, and each structural failure once per kind; a missing permission is 403, and each exception the Service can throw maps to its status; a creating POST, a versioned GET and each PUT form add their header and status cases | [§2](#2-controller-coverage) |
+| COV-1 |  | Test every parameter variation against a mocked Service, including missing primitives, and each structural failure once per kind. Check 403 for missing permissions, regular and admin response fields separately, each Service exception's status and the header and status cases for creating POSTs, versioned GETs and each PUT form | [§2](#2-controller-coverage) |
 | COV-2 |  | Typed parameter binding is asserted on the Command the mocked Service receives; 401 only for endpoints taking the principal or guarded by the authorization interceptor; a `Unit` endpoint asserts status and headers, never a body field | [§2](#2-controller-coverage) |
 | COV-3 |  | Every public Service method has a success test asserting its effect and one failure test per domain exception it throws; a row-scoped method has an out-of-scope case; a PUT covers a stale version and a repeated request | [§3](#3-service-coverage) |
 | COV-4 |  | Private branches are reached through public inputs; an unreachable branch is deleted | [§3](#3-service-coverage) |
@@ -31,6 +31,7 @@ How a test is written (support class, `@Nested`, helpers, assertions) is [testin
 | Required value missing (raw JSON body, [TST-20](testing.md#8-controller-tests)) | 400 + ErrorCode in `$.type` (`CommonErrorCode.MISSING_REQUIRED_FIELD`); the Service is not called |
 | Format mismatch or a failed structural check — one representative input per failure kind (a UUID as an arbitrary string, an over-length value) | 400 + `$.type` (`CommonErrorCode.INVALID_PARAMETER`, [SVC-17](service.md#5-exceptions-and-failure-forms)); the Service is not called; the input matrix is COV-5's |
 | *If the endpoint is permission-gated:* missing endpoint permission (principal without the permission) | 403 + `$.type` (with the authorization interceptor in the slice, COV-2) |
+| Regular and admin reads of the same resource ([CTL-22, CTL-23](controller.md#8-restful-api-design)) | Assert that management-only keys are absent from the regular JSON even for an administrator. Check any privileged fields and filter binding on the admin endpoint. Use a caller with only regular read access for its 403 case. |
 | A domain exception the Service can throw (stubbed) — not found, out of scope, conflict | Its status + `$.type`, one case per exception type the endpoint's Service method throws |
 
 An endpoint whose shape fixes a header or a PUT form adds these cases ([CTL-20, CTL-21](controller.md#8-restful-api-design), [TX-18](transactions.md#4-lock-selection)):

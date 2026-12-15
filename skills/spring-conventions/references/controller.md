@@ -27,8 +27,8 @@
 | CTL-19 |  | URLs name plural resources, `/{id}` for one item, nesting at most two levels, no verb in a path segment (listed exceptions); a state is set by `PUT` on a noun state sub-resource, an event or one-shot command is a `POST` to a noun collection | [§8](#8-restful-api-design) |
 | CTL-20 |  | A creating POST returns 201 with a host-less `Location` through `ResponseEntity.created`; a creating PUT returns 201; any other PUT and a DELETE return 204; `@ResponseStatus` only `NO_CONTENT`; no `ETag` on a PUT response | [§8](#8-restful-api-design) |
 | CTL-21 |  | No PATCH; a PUT makes its URI's state equal to a complete body in one of four forms, and a partial change targets a smaller URI; a DELETE takes no body | [§8](#8-restful-api-design) |
-| CTL-22 |  | No screen- or widget-shaped endpoint; a system-administrator-only endpoint is under `/api/v1/admin` | [§8](#8-restful-api-design) |
-| CTL-23 |  | One read endpoint per resource: type and lookup key are filters or response fields; `/search` only for POST reads with a body | [§8](#8-restful-api-design) |
+| CTL-22 |  | Model domain resources independently of screens. Separate administrator-only APIs under `/api/v1/admin` with their own permission checks, controllers and DTOs | [§8](#8-restful-api-design) |
+| CTL-23 |  | Combine reads with the same permission and schema. Keep management-only fields, filters and sort keys on the admin API. Reserve `/search` for POST reads with a body | [§8](#8-restful-api-design) |
 | CTL-24 |  | An endpoint carries only resources its own deployable owns | [§8](#8-restful-api-design) |
 | CTL-25 |  | If every consumer of the API ships with it (the team's frontend, deployables of the same system), a field, enum value or endpoint is removed or renamed directly, without a deprecation phase, and its consumers are told or changed in the same change | [§8](#8-restful-api-design) |
 | CTL-26 |  | A paged endpoint defaults to `@PageableDefault(size = 20)`; no per-controller page-size constants | [§9](#9-paging) |
@@ -384,14 +384,21 @@ Not a `PUT`: creation with a server-assigned id (`POST`), anything non-idempoten
 
 A `DELETE` never takes a request body — a deletion that needs one (a batch of ids, a reason) is a noun-ified `POST` (`POST /api/v1/files/deletions`, `POST /api/v1/orders/{orderId}/cancellations`), the same shape as `/files/copies` and `/files/moves`.
 
-**CTL-22** — No screen- or widget-shaped endpoints. When a screen requirement (a dashboard widget, a view toggle) needs data, first check whether an existing resource already expresses it — `/orders` and `/orders/counts` with their filters, sort and `size`. A new endpoint is a RESTful resource of the domain that owns the data, and similar reads (three kinds of ranking; counts per member, per product and per category) are one resource, not one endpoint each. Which widgets show and how the view switches is the client's concern; the server carries only authorization per resource. An endpoint only a system administrator may call has `/api/v1/admin` in its path.
+**CTL-22** — Model resources in the domain that owns the data. A screen or widget alone never justifies a new endpoint. First check whether the existing resource, its filters, sorting and page size cover the use case (for example, `/orders` and `/orders/counts`). Related views such as counts by member, product or category share one resource when they require the same access.
 
-**CTL-23** — One read endpoint per resource, not per type. When one resource comes in several types or lookup keys (a payment of any method, a member looked up by ids, grade or keyword), reading or searching it is one endpoint: the type or key is a filter (`type`, `memberIds`, `grades`) or a field of the single response, never a path segment or a sibling endpoint.
+Route administrator-only operations under `/api/v1/admin`. Give them separate controllers and request and response DTOs. Enforce the required role or management permission on each operation. Regular and admin endpoints may share service logic and repository queries while preserving [the caller's row scope](service.md#4-validation).
+
+**CTL-23** — Group reads by resource and by the permission required to use them. Decide which fields and filters each caller may use before consolidating list or detail endpoints.
+
+- **Separate administrative reads.** When a management permission grants additional fields, filters or sort keys, expose them only on the admin endpoint (CTL-22). The regular endpoint returns the same set of fields even when an administrator calls it. Never switch it into management mode with a flag or add nullable management fields to its DTO.
+- **Combine ordinary variations.** Within the same permission and schema, keep one collection read and one detail read as needed. Use filters or response fields for resource types and lookup keys. Different screens, sort orders, page sizes or visible rows alone do not warrant separate routes.
 
 | ✅ | ❌ |
 |----|----|
 | `GET /api/v1/payments/{id}` with an optional `card` block | `GET /api/v1/payments/{id}/card-result` |
-| one `GET /api/v1/members` with `memberIds` or `grades` | a path per lookup key |
+| one `GET /api/v1/members` with `memberIds` or `keyword` | a path per lookup key |
+| `GET /api/v1/admin/members?locked=true` for a restricted filter | `GET /api/v1/members?admin=true&locked=true` |
+| `GET /api/v1/admin/members/{id}` for the management field `lockReason` | `GET /api/v1/members/{id}` with `lockReason` set to `null` for regular callers |
 | `GET /api/v1/members/directory` with `memberIds` | `/members/directory/lookup` |
 | `GET /api/v1/orders?status=PAID` | `GET /api/v1/orders/search?status=...` |
 

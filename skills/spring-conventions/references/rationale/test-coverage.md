@@ -2,7 +2,7 @@
 
 ### COV-1 Parameter variations
 
-A happy path can miss a binder that substitutes a primitive default for an omitted field. Separate cases reveal which input changed the result.
+A happy path can miss a binder that substitutes a primitive default for an omitted field. Separate cases reveal which input changed the result. Calling the regular endpoint with an administrator's credentials catches responses that silently gain privileged fields based on the caller.
 
 ### COV-2 Typed binding
 
