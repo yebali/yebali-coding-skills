@@ -8,9 +8,13 @@ The same responsibility should be discoverable in the same place across modules.
 
 **The only judgment axis is "does it replicate the layer tree."** A directory need not carry a layer name — as long as it does not replicate the layer tree, it is fine. When two placement schemes coexist in one domain, every new file becomes a guessing game. **The cost of flattening**: layer directories grow large, so inside them the domain name prefix is the only clue to which feature a file belongs to — the prefix is mandatory, not stylistic.
 
-### ARC-3 Utility ownership
+### ARC-3 Utility and permission policy ownership
 
 A local helper is inexpensive to change with its caller. A shared helper needs a stable contract because every consumer receives the change.
+
+Services can rely on the same lock to serialize startup work while making different promises about preserving existing data. A shared initializer that also decides which rows to insert can accidentally change both services during a rollout.
+
+Keeping one permission policy in a domain guard prevents callers from drifting apart when a permission changes. The first denial can determine both the response and the audit record. Keeping file handling and recovery with each caller lets those details evolve independently.
 
 ### ARC-4 Constructor injection
 

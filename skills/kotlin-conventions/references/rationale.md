@@ -84,6 +84,8 @@ A parameter that only carries a value from the caller to a deeper call encodes "
 
 **Why simple features are not split** — "small methods" alone turns a 10-line flow into five one-line helpers; each adds a hop and hides no work.
 
+The result of a state transition tells the caller whether it owns the follow-up work. Checking the current state again inside a helper can make a repeated attempt look like the original change and produce duplicate records.
+
 The figures below flag outliers for review. A method name above the reference length can still describe one precise action.
 
 | Metric | Median | p95 | Guideline |
@@ -116,6 +118,10 @@ A list of independent filters in a method name makes the name change whenever th
 ### KTD-9 Abstraction cost
 
 A speculative extension point adds another contract to understand before anyone depends on it. A real second use reveals which behavior should move together and which decisions belong to each caller.
+
+Two operations can accept the same inputs and still promise different errors. Sharing their checks also couples the order in which callers see those errors.
+
+Independent owners can arrive at identical steps today. Combining those steps can force one owner to coordinate a local rule change with every other caller.
 
 ## Runtime
 

@@ -83,6 +83,30 @@ private fun keepPending(order: Order): OrderReassignedEvent? {
 }
 ```
 
+## KTD-3 — State changes
+
+Only the worker that starts a job records its start. The caller checks the transition result. The private step records the same timestamp in the history and the first progress report.
+
+```kotlin
+fun start(job: Job): Boolean {
+    val startedAt = clock.instant()
+    if (!job.tryStart(startedAt)) return false
+
+    recordStart(job = job, startedAt = startedAt)
+
+    return true
+}
+
+private fun recordStart(job: Job, startedAt: Instant) {
+    history.append(JobStarted(jobId = job.id, startedAt = startedAt))
+    if (job.reportsProgress) {
+        progress.publish(jobId = job.id, at = startedAt, percent = 0)
+    }
+}
+```
+
+Check that a repeated start leaves both records unchanged. If the history write throws, the error propagates and the progress report is never sent.
+
 ## KTD-6 — Method names
 
 | Name | Review decision |

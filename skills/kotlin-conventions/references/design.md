@@ -65,6 +65,8 @@ A class reads top-down: the public method says **what** a feature does, and priv
 
 To choose the boundary, ask what the caller can now take for granted. A validation step can own which check runs first when several conditions fail. Its caller can then proceed on success or propagate the agreed failure without reproducing the checks.
 
+When a state change triggers a distinct sequence of follow-up actions, keep the decision to run them next to the transition. Extract the sequence into a named step using the same criteria above. Pass along values captured at the transition. Verify the order and number of calls for a successful change, a repeated attempt and a failure. [State change example](examples/design.md#ktd-3--state-changes)
+
 **KTD-4** — Inside one class, `public → private → private` is the deepest call chain; recursion and `companion object` members do not count. A third level means the chain is a responsibility of its own: lift the middle step into the public method so the steps sit side by side, or move the chain to a collaborator class that owns it.
 
 **KTD-5** — Inside one function, `if`/`for`/`when`/lambda blocks nest at most three deep. Flatten deeper code with a guard clause or an early return, or move the inner block into a step method.
@@ -104,6 +106,10 @@ KTS-6, KTS-7 and KTD-1 are concrete forms of the same goal; where any of them co
 
 For two real callers, ask which future change should apply to both. For example, two callers may need the same transfer protocol while only one owns the temporary resource it transfers. Share the transfer and let each resource owner decide what to release on failure. The shared operation then needs no caller-specific cleanup flag.
 
-When moving a decision across a module boundary, trace a plausible change to that decision through the callers. The owning module should be able to implement it while callers continue using the same contract. Also trace a change specific to one caller to check that it stays local.
+For an ordered set of checks, compare what each caller promises when several checks fail at once. Share the checks when both callers follow the same policy, including which failure takes precedence and when to stop. Keep independent decisions local even if the checks happen to look identical today.
+
+Before sharing a decision across modules, identify who owns it. If either caller can validly change its rule while the other keeps the current behavior, keep those decisions local. The callers can still share a mechanism with a stable contract.
+
+Verify the boundary with two changes. Trace one change that all callers must receive through the shared implementation. Then trace a caller-specific change and check that it stays local.
 
 Both rules are review judgments, not machine-detectable.

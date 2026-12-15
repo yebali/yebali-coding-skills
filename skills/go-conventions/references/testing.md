@@ -6,7 +6,7 @@
 
 | ID | Rule | Source |
 |---|---|---|
-| GOT-1 | Tests use `testing`, `net/http/httptest` and, for slices, maps and nested structs, `github.com/google/go-cmp/cmp`. No assertion or mock library (testify, gomock). A failure reads `Func(input) = got, want want` | Google Style Decisions "Assertion libraries", "Equality comparison and diffs"; Go Code Review Comments "Useful Test Failures" |
+| GOT-1 | Tests use `testing`, `net/http/httptest` and, for slices, maps and nested structs, `github.com/google/go-cmp/cmp`. No assertion or mock library (testify, gomock). A failure reads `Func(input) = got, want want`. Test helpers that use `*testing.T` or `testing.TB` take it first and call `t.Helper()` as their first statement so failures point to the caller | Google Style Decisions "Assertion libraries", "Equality comparison and diffs". Go Code Review Comments "Useful Test Failures". `testing.T.Helper` |
 | GOT-2 | Choose cases by [TD-1](../../common-conventions/references/test-design.md#2-choosing-cases) and write them as a table run through `t.Run`, one name per case. An error case checks the error a caller branches on (`errors.Is`, `errors.As`), not its text | Go Wiki "TableDrivenTests" |
 | GOT-3 | A function that parses or validates outside input has a fuzz test seeded with every table input, the error cases included. The fuzz body checks an invariant, not an exact output | go.dev/doc/security/fuzz |
 | GOT-4 | Every `Test` function and every `t.Run` body calls `t.Parallel()` first; a `Fuzz` function has no such call. A test stays serial only for process-wide state, and one comment names it (`//nolint:paralleltest // os.Args`) | `testing` package doc |

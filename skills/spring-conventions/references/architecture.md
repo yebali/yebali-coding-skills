@@ -8,7 +8,7 @@
 |---|---|---|---|
 | ARC-1 |  | A new file, package or module follows the module and package layout table | [§2](#2-module-and-package-layout) |
 | ARC-2 |  | No sub-domain inside a domain that replicates the layer tree | [§2](#2-module-and-package-layout) |
-| ARC-3 |  | Search the shared util locations before writing a util; place it by scope of use | [§2](#2-module-and-package-layout) |
+| ARC-3 |  | Place shared logic by scope of use. Share a permission decision when the same policy governs multiple use cases. Keep independently owned policies local | [§2](#2-module-and-package-layout) |
 | ARC-4 |  | Constructor injection only | [§3](#3-dependency-injection) |
 | ARC-5 |  | Plain control flow first: one Service transaction, a synchronous call, assembly in the controller — a Facade, extra boundaries, executors, `@Async` and AOP only when the plain form cannot work | [§4](#4-prefer-the-plain-option) |
 | ARC-6 |  | No `Executors.new*` or unbounded thread-per-task inside a bean; run background work on a Spring-managed executor | [§5](#5-threads-retries-and-lifecycle) |
@@ -58,7 +58,7 @@ The structure inside a domain follows [ARC-2](#2-module-and-package-layout): the
 
 ✅ `order/{controller,entity,service,…}/OrderAttachment*.kt` — ❌ `order/attachment/{controller,entity,service,…}/`.
 
-**ARC-3** — Before writing a util, search the locations below and reuse what exists. Logic shared by 2+ modules is promoted to a shared module, never re-implemented inside a domain.
+**ARC-3** — Before writing a utility, search the locations below and reuse what exists. Apply the [KTD-9 ownership check](../../kotlin-conventions/references/design.md#6-abstractions) before choosing a location. Move logic that implements one contract for multiple modules into the appropriate shared module.
 
 | Scope of use | Location |
 |---|---|
@@ -66,6 +66,12 @@ The structure inside a domain follows [ARC-2](#2-module-and-package-layout): the
 | Shared by 2+ modules, Spring-dependent | the shared Spring module |
 | Shared across several domains within one module | `{module}/.../util/` |
 | Internal to a single domain | `{module}/.../{domain}/util/` |
+
+Two services may both check for missing defaults, acquire a lock in a transaction, check again and insert rows. Share the locking and transaction mechanisms. When each service owns its defaults and decides which existing records to preserve, keep its initializer local. Check that changing one service's seeding policy leaves the other service's data and startup behavior unchanged.
+
+When multiple use cases enforce the same permissions on the same scope with the same denial behavior, share that decision in a `*Guard` or `*Policy` owned by the domain ([SVC-34](service.md#10-service-vs-component), [KTD-9](../../kotlin-conventions/references/design.md#6-abstractions)). Preserve each entry point's permission declaration and the point at which it checks access. Keep processing and recovery with each caller.
+
+For example, two import formats that both create a document and an attachment can share the two creation checks. An import that attaches a file to an existing document needs its own check on that document. Test the allowed path, each denial, and which denial reaches the caller when both permissions are missing. Verify that denied requests stop before work starts.
 
 ## 3. Dependency injection
 
