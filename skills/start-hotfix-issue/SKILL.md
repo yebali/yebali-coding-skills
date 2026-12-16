@@ -1,14 +1,15 @@
 ---
 name: start-hotfix-issue
-description: Use when the user hands over a PLTF Jira issue to fix as a hotfix on the released version (핫픽스, hotfix, 핫픽스 이슈 시작, 운영 긴급 수정, 배포된 버전 수정) — picks or creates the versioned hotfix branch, creates the worktree on a bugfix/ branch from it and drafts the implementation plan as a local HTML page the user comments on; also when the user pastes '[계획 의견] …' copied from that page.
+description: Use when the user hands over a PLTF Jira issue, alone or with instructions, or describes a defect in words with no issue, to fix as a hotfix on the released version (핫픽스, hotfix, 핫픽스 이슈 시작, 운영 긴급 수정, 배포된 버전 수정) — picks or creates the versioned hotfix branch, creates the worktree on a bugfix/ branch from it and drafts the implementation plan as a local HTML page the user comments on; also when the user pastes '[계획 의견] …' copied from that page.
 ---
 
 # start-hotfix-issue
 
-Work on a PLTF issue that fixes the released version (`main`) as a hotfix. Choose or create the hotfix branch `hotfix/v<version>`, then read the **start-dev-issue skill (`start-dev-issue/SKILL.md`)** first and follow its procedure unchanged, with the values of the `start-hotfix-issue` row of its command table. The implementation plan follows steps 5–7 of that skill too: build `<src>/plans/<issue key>/plan.html` from that skill's `references/plan.html` template, open it in the browser, apply the `[계획 의견]` the user leaves on it, and get the user's approval. Never write the plan as chat text.
+Work on a PLTF issue, or a defect described in words with no issue, that fixes the released version (`main`) as a hotfix. Choose or create the hotfix branch `hotfix/v<version>`, then read the **start-dev-issue skill (`start-dev-issue/SKILL.md`)** first and follow its procedure unchanged, with the values of the `start-hotfix-issue` row of its command table. The implementation plan follows steps 5–7 of that skill too: build `<src>/plans/<name>/<key>/plan.html` from that skill's `references/plan.html` template, open it in the browser, apply the `[계획 의견]` the user leaves on it, and get the user's approval. Never write the plan as chat text.
 
 ```
-/start-hotfix-issue <issue URL | PLTF-123 | 123>
+/start-hotfix-issue <issue URL | PLTF-123 | 123> [instructions]
+/start-hotfix-issue <the fix, in words>   # no Jira issue (start-dev-issue step 1)
 /start-hotfix-issue <'[계획 의견] …' copied from the plan document>   # refine the plan (start-dev-issue step 7); the hotfix branch is not chosen again
 ```
 
@@ -16,7 +17,7 @@ Work on a PLTF issue that fixes the released version (`main`) as a hotfix. Choos
 Do this after step 2 of start-dev-issue (read the issue) and before step 3 (create the worktree).
 
 ```bash
-R=${PLATFORM_SRC:-$HOME/Documents/source}/platform-backend
+R=<repo>   # start-dev-issue, "Fixed values"
 git -C "$R" fetch origin --prune || exit 1   # drop deleted remote branches from the list
 git -C "$R" fetch origin --tags || exit 1    # fetched apart: with --prune, tags that exist only locally would be deleted
 for b in $(git -C "$R" for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/hotfix/v*'); do
