@@ -20,6 +20,7 @@ skills/
   start-hotfix-issue/   SKILL.md
   rebase/               SKILL.md
   recommit/             SKILL.md
+  switch-worktree/      SKILL.md
 ```
 
 | Path | Holds |

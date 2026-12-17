@@ -87,9 +87,7 @@ On STOP, delete nothing. Show the path or branch that collides and ask whether t
 The PR target is recorded in the branch configuration for the day the PR is created: `gh pr create` without `--base` opens the PR against `gh-merge-base` (without the setting it opens against the repository's default branch, `main`). The after-merge work stays in the branch description (`git config branch.<branch>.description`).
 
 ### 4. Move the session
-Use the tool that moves the session into a worktree when there is one (Claude Code: `EnterWorktree` with `path: <absolute worktree path>`).
-- When it is refused (the session started outside `<repo>`, or already moved into another worktree), leave the worktree as it is, tell the user to open a new session with `cd <path> && claude`, and stop.
-- An agent without such a tool (Codex and others) tells the user to open a new session with `cd <path> && <that agent's command>` (for example `codex`), and stops.
+Move the session into the new worktree as step 4 of [switch-worktree](../switch-worktree/SKILL.md#steps) does. When that step stops, stop.
 
 ### 5. Plan the implementation
 Inside the worktree, plan only. **Change no code before the user approves the plan.** The plan is the HTML document of step 6, not chat text. Do not use a plan mode that blocks file writes (Claude Code `EnterPlanMode`, another agent's plan mode): it cannot write that file.

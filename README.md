@@ -12,7 +12,7 @@ There are three kinds of skill. Every installed skill is also a slash command un
 |---|---|---|
 | Convention skills — hold the rules, applied while code is written | `common-conventions`, `kotlin-conventions`, `spring-conventions`, `go-conventions`, `coding-workflow` | for what they cover |
 | Audit commands — check a codebase against the convention skills, on request | `check-conventions`, `check-tests`, `check-structure`, `sync-docs` | verb first |
-| Branch commands — start and maintain the branch a change is made on | `start-dev-issue`, `start-qa-issue`, `start-hotfix-issue`, `rebase`, `recommit` | verb first |
+| Branch commands — start and maintain the branch a change is made on | `start-dev-issue`, `start-qa-issue`, `start-hotfix-issue`, `switch-worktree`, `rebase`, `recommit` | verb first |
 
 ```
 spring-conventions ──► kotlin-conventions ──► common-conventions ◄── go-conventions
@@ -20,7 +20,7 @@ spring-conventions ──► kotlin-conventions ──► common-conventions ◄
       coding-workflow · check-conventions · check-tests · check-structure · sync-docs
       (reach a language or framework skill only through its Contract table)
 
-start-qa-issue · start-hotfix-issue ──► start-dev-issue        recommit ──► rebase
+start-qa-issue · start-hotfix-issue ──► start-dev-issue ──► switch-worktree        recommit ──► rebase
 ```
 
 ### Convention skills
@@ -63,6 +63,7 @@ They have no link to the convention skills.
 | `/start-dev-issue <issue \| task>` | Creates a worktree and branch of the current repository from `origin/develop` for a PLTF Jira issue or a task described in words, and drafts the implementation plan as an HTML page. |
 | `/start-qa-issue <issue \| task>` | Starts an issue or a defect found during QA on a `bugfix/` branch from `origin/release`, with the same HTML plan page. |
 | `/start-hotfix-issue <issue \| task>` | Picks or creates the `hotfix/v<version>` branch and starts the fix on a `bugfix/` branch from it, with the same HTML plan page. |
+| `/switch-worktree [<keyword>]` | Lists the worktrees of the current repository and moves the session into the one picked, from the main checkout or from another worktree. It never creates or removes a worktree. Works in any repository. |
 | `/rebase [<branch>]` | Fetches and rebases with `--autostash`. A conflict is put to the user as a choice, never resolved; it then checks for duplicate migration numbers and compiles. Works in any repository. |
 | `/recommit [<count>]` | Regroups the branch's own commits and uncommitted changes into logical commits, 3 or 4 unless a count is given. It asks before rewriting, keeps a backup ref, and never pushes. Works in any repository. |
 
@@ -74,7 +75,7 @@ The skills install with the [`skills`](https://skills.sh/) CLI through `npx`; no
 
 ```bash
 npx skills add yebali/yebali-coding-skills -g -y            # the latest version, every skill, for the user
-npx skills add 'yebali/yebali-coding-skills#v1.1.3' -g -y   # one version, by its tag
+npx skills add 'yebali/yebali-coding-skills#v1.2.0' -g -y   # one version, by its tag
 npx skills add yebali/yebali-coding-skills -l               # list the skills without installing
 ```
 
