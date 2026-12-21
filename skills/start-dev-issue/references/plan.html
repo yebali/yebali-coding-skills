@@ -102,7 +102,7 @@ totalElements: Long</pre></td>
       </tr>
       <tr id="api-2">
         <td><span class="tag mod">변경</span></td>
-        <td><code>GET /api/v1/reports/{id}/download</code></td>
+        <td><code>GET /api/v1/reports/{id}/file</code></td>
         <td>변경 없음</td>
         <td>변경 없음</td>
         <td>스펙 그대로. 내부에서 감사 로그 저장 추가.</td>
@@ -123,14 +123,14 @@ totalElements: Long</pre></td>
   -->
   <p class="legend"><span class="tag add">추가</span><span class="tag mod">변경</span><span class="tag del">삭제</span><span>테두리 회색: 그대로</span></p>
   <figure id="flow-download">
-    <figcaption><code>GET /api/v1/reports/{id}/download</code></figcaption>
+    <figcaption><code>GET /api/v1/reports/{id}/file</code></figcaption>
     <svg viewBox="0 0 800 300" width="800" role="img" aria-label="다운로드 요청 처리 흐름">
       <g id="flow-download-p1"><rect x="20" y="10" width="140" height="36" rx="6"/><text x="90" y="33" text-anchor="middle">Client</text><line class="life" x1="90" y1="46" x2="90" y2="290"/></g>
       <g id="flow-download-p2"><rect x="200" y="10" width="140" height="36" rx="6"/><text x="270" y="33" text-anchor="middle">ReportController</text><line class="life" x1="270" y1="46" x2="270" y2="290"/></g>
       <g id="flow-download-p3" class="mod"><rect x="380" y="10" width="140" height="36" rx="6"/><text x="450" y="33" text-anchor="middle">ReportService</text><line class="life" x1="450" y1="46" x2="450" y2="290"/></g>
       <g id="flow-download-p4" class="add"><rect x="560" y="10" width="220" height="36" rx="6"/><text x="670" y="33" text-anchor="middle">ReportAuditLogRepository</text><line class="life" x1="670" y1="46" x2="670" y2="290"/></g>
 
-      <g id="flow-download-s1"><text class="msg" x="180" y="84" text-anchor="middle">1. GET /download</text><line class="arrow" x1="90" y1="90" x2="270" y2="90"/></g>
+      <g id="flow-download-s1"><text class="msg" x="180" y="84" text-anchor="middle">1. GET /file</text><line class="arrow" x1="90" y1="90" x2="270" y2="90"/></g>
       <g id="flow-download-s2"><text class="msg" x="360" y="128" text-anchor="middle">2. download(id)</text><line class="arrow" x1="270" y1="134" x2="450" y2="134"/></g>
       <g id="flow-download-s3" class="add"><text class="msg" x="560" y="172" text-anchor="middle">3. save(ReportAuditLog)</text><line class="arrow add" x1="450" y1="178" x2="670" y2="178"/></g>
       <g id="flow-download-s4"><text class="msg" x="360" y="216" text-anchor="middle">4. ReportFile</text><line class="arrow back" x1="450" y1="222" x2="270" y2="222"/></g>

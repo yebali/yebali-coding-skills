@@ -96,6 +96,7 @@ Inside the worktree, plan only. **Change no code before the user approves the pl
 3. Code: follow the order the repository's `AGENTS.md` / `CLAUDE.md` sets (per-task docs, coding skills) and read the callers and tests of the code to change. Read here what the figures need as well: the Controller and the Request and Response DTOs of each API that changes, and the call path from the entry point to the repository and external calls.
 4. A point the planning documents or the instructions leave open is never left in the plan as "pending": ask the user and settle it before writing the document.
 5. Structure: choose the simplest code structure that meets the requirement. Decide it by applying "Code structure rules" below to the code read in item 3.
+6. API: design each API added or changed (method, path, status codes, request and response) by the Code rules of the convention skills that cover its Controller, found through their Contract as step 1 of [coding-workflow](../coding-workflow/SKILL.md#write-it-right-the-first-time) does. When none covers it, follow the project's own API rules.
 
 ### 6. Write the plan document
 Copy the template (`references/plan.html` in the start-dev-issue skill folder) and replace its sample content with this work's. Keep the template's `<style>`, SVG `<defs>` and section ids.
