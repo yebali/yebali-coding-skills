@@ -6,12 +6,12 @@
 
 | ID | ⚠ | Rule | Detail |
 |---|---|---|---|
-| COV-1 |  | Test every parameter variation against a mocked Service, including missing primitives, and each structural failure once per kind. Check 403 for missing permissions, regular and admin response fields separately, each Service exception's status and the header and status cases for creating POSTs, versioned GETs and each PUT form | [§2](#2-controller-coverage) |
+| COV-1 |  | Test every parameter variation against a mocked Service, including missing primitives, and each structural failure once per kind. Check 403 for missing permissions, regular and admin response fields separately, and the header and status cases for creating POSTs, versioned GETs and each PUT form | [§2](#2-controller-coverage) |
 | COV-2 |  | Typed parameter binding is asserted on the Command the mocked Service receives; 401 only for endpoints taking the principal or guarded by the authorization interceptor; a `Unit` endpoint asserts status and headers, never a body field | [§2](#2-controller-coverage) |
 | COV-3 |  | Every public Service method has a success test asserting its effect and one failure test per domain exception it throws; a row-scoped method has an out-of-scope case; a PUT covers a repeated request, and a stale version when the entity carries `@Version` | [§3](#3-service-coverage) |
 | COV-4 |  | Private branches are reached through public inputs; an unreachable branch is deleted | [§3](#3-service-coverage) |
 | COV-5 |  | The listed areas have standalone tests | [§4](#4-areas-that-must-have-a-standalone-test) |
-| COV-6 |  | Test each Feign client's requests and error mapping against a stub HTTP server. Cover the production configuration selection when it determines observable behavior | [§4](#4-areas-that-must-have-a-standalone-test) |
+| COV-6 |  | Test each Feign client's requests and error mapping, a timeout included, against a stub HTTP server. Cover the production configuration selection when it determines observable behavior | [§4](#4-areas-that-must-have-a-standalone-test) |
 | COV-7 |  | Each module with migrations has one guard test that runs Flyway on a fresh database and validates the entity mapping against it. Also test upgrades that change an existing primary key | [§4](#4-areas-that-must-have-a-standalone-test) |
 | COV-8 |  | No test that re-verifies JPA, Spring, Jackson or Kotlin behavior | [§5](#5-tests-not-to-write) |
 | COV-9 |  | The same logic is never tested twice in the same layer | [§6](#6-no-duplicate-verification) |
@@ -32,7 +32,6 @@ How a test is written (support class, `@Nested`, helpers, assertions) is [testin
 | Format mismatch or a failed structural check — one representative input per failure kind (a UUID as an arbitrary string, an over-length value) | 400 + `$.type` (`CommonErrorCode.INVALID_PARAMETER`, [SVC-17](service.md#5-exceptions-and-failure-forms)); the Service is not called; the input matrix is COV-5's |
 | *If the endpoint is permission-gated:* missing endpoint permission (principal without the permission) | 403 + `$.type` (with the authorization interceptor in the slice, COV-2) |
 | Regular and admin reads of the same resource ([CTL-22, CTL-23](controller.md#8-restful-api-design)) | Assert that management-only keys are absent from the regular JSON even for an administrator. Check any privileged fields and filter binding on the admin endpoint. Use a caller with only regular read access for its 403 case. |
-| A domain exception the Service can throw (stubbed) — not found, out of scope, conflict | Its status + `$.type`, one case per exception type the endpoint's Service method throws |
 
 An endpoint whose shape fixes a header or a PUT form adds these cases ([CTL-20, CTL-21](controller.md#8-restful-api-design), [TX-18](transactions.md#4-lock-selection)):
 
@@ -40,11 +39,11 @@ An endpoint whose shape fixes a header or a PUT form adds these cases ([CTL-20, 
 |---|---|
 | Creating `POST` | 201 and the exact `Location` value |
 | Single `GET` of a `@Version` entity | `ETag` carries the version and `Cache-Control` is `no-store` |
-| `PUT` form ① or ② on a `@Version` entity | missing `If-Match` → 428, the Service not called; stale (stubbed modified exception) → 412; matching → 204, the version in the Command, no `ETag` on the response |
-| `PUT` form ③ | the current state again → 204; a forbidden transition (stubbed) → 409 |
+| `PUT` form ① or ② on a `@Version` entity | missing `If-Match` → 428, the Service not called; present → 204, the version in the Command, no `ETag` on the response |
+| `PUT` form ③ | the current state again → 204 |
 | `PUT` form ④ | 201 and 204 from both stubbed `created` outcomes |
 
-Whether a row is outside the caller's scope is the Service's decision ([SVC-13](service.md#4-validation)) and is tested there (COV-3); the controller test only maps the exception to its 404.
+Whether a row is outside the caller's scope is the Service's decision ([SVC-13](service.md#4-validation)) and is tested there (COV-3). The status of a domain exception — not found, conflict, stale version — is asserted in the module's mapping test (COV-5), never per endpoint (COV-9).
 
 When the body has a non-null primitive field (`Int`, `Long`, `Boolean`, `Double`), one missing-field case omits that field: whether a missing primitive is rejected or bound to `0`/`false` depends on the Jackson version and its `FAIL_ON_NULL_FOR_PRIMITIVES` setting, and the Kotlin type does not show which (Jackson 3 under Spring Boot 4's defaults rejects it with a 400; the case keeps it that way across upgrades). Bound to `0`, a missing `quantity` passes as a real zero.
 
@@ -92,17 +91,19 @@ The following areas can fail silently on regression, so each has a standalone te
 
 | Area | Test location | Test points |
 |---|---|---|
+| Domain exception → status (the module's exception handler, [SVC-16](service.md#5-exceptions-and-failure-forms)) | One parameterized controller test per module | One row per named domain exception, thrown by any stubbed Service method: its status and its ErrorCode in `$.type`. [Example](examples/test-coverage.md#cov-5--exception-mapping-test) |
 | QueryDSL custom repository (`Custom*RepositoryImpl`) | Repository test | One case per nullable-field branch of the Query object and the `*ByQuery` methods ([PER-11](persistence.md#3-naming-and-query-objects)) |
 | *If the project uses PostgreSQL JSONB:* the shared JSONB query util | Repository test | Text extraction (JSONB field, nested keys), text sort (no numeric cast), sort direction, null handling |
 | `Command.init {}` structural validation | The Command's plain test ([TST-10](testing.md#4-layer-responsibilities)), never a Spring-backed test | `InvalidValueException` on empty list, negative value, format violation, over-length value ([SVC-14](service.md#4-validation)), every check and boundary as a parameterized row |
 | Domain enum mapping (`*EnumMapper`) | Unit test | Bidirectional mapping for every enum value through `@EnumSource`, not a hand-picked subset. Every `*EnumMapper` has its own test file named after the mapper it tests; verify that the file targets that mapper (an `OrderEnumMapperTest` that asserts `PaymentEnumMapper` is a silent zero-coverage hole). Cover name-mismatch arms explicitly (`CANCELED → CANCELLED`): a one-line typo breaks exactly these |
-| Transactional side-effect ordering (`@TransactionalEventListener(phase = AFTER_COMMIT)`) | Service or integration test | Both cases: (1) committed transaction → effect published, (2) rolled-back transaction → effect not published. A commit-only test stays green even when `phase` is wrong; only the rollback test pins AFTER_COMMIT. Also cover the `REQUIRES_NEW` path (effect survives the outer rollback) when the listener uses one |
+| Transactional side-effect ordering (`@TransactionalEventListener(phase = AFTER_COMMIT)`) | Service or integration test | Both cases: (1) committed transaction → effect published, (2) rolled-back transaction → effect not published. A commit-only test stays green even when `phase` is wrong; only the rollback test pins AFTER_COMMIT. An `@Async` listener's effect is awaited, and its absence asserted once the executor is idle ([TST-26](testing.md#11-time-waiting-and-files)). |
+| Write that survives the publisher's rollback (a synchronous listener's `inNewTx`, [TX-10](transactions.md#3-external-calls-and-compensation)) | Service or integration test | The publisher rolls back → its own rows are gone and the listener's write is stored |
 | Handler idempotency (a message-broker listener or `@TransactionalEventListener` on redeliverable messages, [SVC-30](service.md#8-writes-duplicates-and-idempotency)) | Service or integration test | The same message processed twice leaves the state identical to once (no duplicate rows); the dedup key or UNIQUE constraint is enforced |
 | Facade flows ([TX-6](transactions.md#3-external-calls-and-compensation)) | Facade test in `SpringBootTestSupport`, the outbound bean mocked | Success; a definite failure of the outbound call → the compensation ran and the first step's rows are gone; an unknown outcome (a timeout) → the record stays pending. Where retries occur, cover an unknown attempt followed by rejection and assert that compensation waits for the whole operation's outcome ([TX-7](transactions.md#3-external-calls-and-compensation)) |
 | Soft-delete filter ([PER-35](persistence.md#8-soft-delete)) | Repository test, once per module | A query leaves out a deleted row; `findById` still returns it; the same query inside `includingDeleted { }` returns it |
 | Entity state-change methods (`assign()`, status transitions, `delete()`, `reset*()`) | Service or entity test | Success post-state, each rejection (named exception), and the [ARC-11](architecture.md#6-entity-change-logging) change-log line with the changed fields at their current values, captured through `captureLogs` ([TST-18](testing.md#7-helpers)). For a method ARC-11 exempts (progress advance without a status transition) assert that the log is absent. Reach these methods through public calls, never by setting `var`s (COV-8) |
 
-**COV-6** — Service and Facade tests mock Feign clients (TST-2). Exercise each client against a stub HTTP server. For each method, assert the recorded path, query, headers and body as applicable. For each status its `ErrorDecoder` maps (CLI-2), assert the exception. A plain adapter test (TST-10) can supply the production contract, codec and decoder directly.
+**COV-6** — Service and Facade tests mock Feign clients (TST-2). Exercise each client against a stub HTTP server. For each method, assert the recorded path, query, headers and body as applicable. For each failure the client translates ([CLI-2](client.md#2-feign-clients)), assert the exception: every status its `ErrorDecoder` maps, an answer slower than the read timeout, and an answer that breaks off. A plain adapter test (TST-10) can supply the production contract, codec and the beans of the client's config class directly.
 
 Apply the [production registration check](#7-regression-signal-check) when the test supplies client settings directly. For example, if the caller reads a stream after the client returns, selecting a configuration that closes the stream early should break the check.
 
@@ -132,6 +133,7 @@ For a change to an existing primary key, also test the upgrade from populated ta
 | Allowed | Not allowed |
 |---|---|
 | The same logic tested at different layers (Controller, Service, Repository) | Two test groups in the same class with identical assertions |
+| One row per exception type in the module's mapping test (COV-5) | The same exception's status asserted again at every endpoint that can throw it |
 | Similar structure across different domains (`OrderServiceTest` vs `PaymentServiceTest`) | A "method-axis" and a "role-axis" test for the same permission matrix |
 | Several input values in one parameterized test ([KTT-8](../../kotlin-conventions/references/testing.md#6-parameterization)) | A separate test per input value when the code path is identical |
 | Separate tests when success and failure leave different side effects or need a different setup | Two tests with the same setup and the same call that assert different parts of its outcome — one test asserts both (shipping an order: its status, its shipped-at time and the stock it released) |

@@ -1,5 +1,5 @@
 # The linter set of GO-8: the go-linting baseline plus the linters that check the GO and GOT rules.
-# go-lint.sh lints a module that has no golangci-lint configuration of its own with this file.
+# go-lint.sh lints a module that has no golangci-lint configuration (GO-8) with this file.
 version: "2"
 linters:
   enable:

@@ -13,9 +13,10 @@
 # The file list comes from common-conventions' changed-files.sh, which owns the base-branch detection.
 #
 # Per module: `make -C <module> lint` when its Makefile has a `lint:` target (what CI calls), otherwise
-# `gofmt -l .`, `go vet ./...` and `golangci-lint run` — with the module's own .golangci.y*ml, or with
-# ../assets/golangci.yml (the GO-8 linter set) when the module has none. Then `govulncheck ./...` when
-# govulncheck is installed; without it the module's output says `govulncheck: not installed — skipped`.
+# `gofmt -l` on its in-scope files (the ones --fix formats), `go vet ./...` and `golangci-lint run` — with the
+# configuration golangci-lint finds in the module or in a folder above it, or with ../assets/golangci.yml (the
+# GO-8 linter set) when the repository has none for the module. Then `govulncheck ./...` when govulncheck is
+# installed; without it the module's output says `govulncheck: not installed — skipped`.
 #   → stdout: `== <module>` and the tool output per module, then `total: <failed modules>`.
 #   → exit 0 clean or no Go module in scope (stdout says `no Go module in scope`), 1 a module failed (a lint
 #     hit, or a vulnerability govulncheck reports), 2 a tool is missing (go, gofmt, golangci-lint, make) or
@@ -43,9 +44,21 @@ here=$(cd "$(dirname "$0")" && pwd -P)
 cf=$here/../../common-conventions/scripts/changed-files.sh
 [ -f "$cf" ] || { echo "go-lint: common-conventions is not installed beside go-conventions" >&2; exit 2; }
 root=$(git rev-parse --show-toplevel) && cd "$root" || exit 2
-tmp=$(mktemp -d) || exit 2
+tmp=$(mktemp -d) && mkdir "$tmp/own" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 bash "$cf" "${scope[@]}" '\.go$' > "$tmp/raw" || exit 2
+
+# Sets `dir` to the closest folder, from $1 up to the repository root, that holds one of the files named after it.
+find_up() {
+  local name
+  dir=$1; shift
+  while :; do
+    for name; do [ ! -f "$dir/$name" ] || return 0; done
+    [ "$dir" != . ] || return 1
+    case "$dir" in */*) dir=${dir%/*} ;; *) dir=. ;; esac
+  done
+}
+
 # Compute one list for display and formatting. Never split a path on whitespace.
 while IFS= read -r -d '' f; do
   case "/$f" in */build/*|*/vendor/*|*/testdata/*) continue ;; esac
@@ -54,14 +67,11 @@ while IFS= read -r -d '' f; do
   elif [ "$?" != 1 ]; then
     exit 2
   fi
-  d=$f
-  while :; do
-    case "$d" in */*) d=${d%/*} ;; *) d=. ;; esac
-    [ -f "$d/go.mod" ] && break
-    [ "$d" != . ] || { d=""; break; }
-  done
-  [ -n "$d" ] || continue
-  printf '%s\0' "$d" >> "$tmp/modules" || exit 2
+  find_up "$f" go.mod || continue
+  printf '%s\0' "$dir" >> "$tmp/modules" || exit 2
+  # one file list per module, at the path of its go.mod, so the lists of nested modules never collide
+  [ -d "$tmp/own/$dir" ] || mkdir -p "$tmp/own/$dir" || exit 2
+  printf '%s\0' "$f" >> "$tmp/own/$dir/go.mod" || exit 2
   printf '%s\0' "$f" || exit 2
 done < "$tmp/raw" > "$tmp/files" || exit 2
 
@@ -87,10 +97,12 @@ while IFS= read -r -d '' m; do
     command -v make >/dev/null || { echo "missing tool: make" >&2; exit 2; }
     make -s -C "$m" lint || ok=0
   else
-    (cd -- "$m" && out=$(gofmt -l .) && [ -z "$out" ] || { echo "gofmt: $out"; exit 1; }) || ok=0
+    out=$(xargs -0 gofmt -l -- < "$tmp/own/$m/go.mod") && [ -z "$out" ] || { echo "gofmt: $out"; ok=0; }
     (cd -- "$m" && go vet ./...) || ok=0
     command -v golangci-lint >/dev/null || { echo "missing tool: golangci-lint" >&2; exit 2; }
-    if ls "$m"/.golangci.y*ml >/dev/null 2>&1; then (cd -- "$m" && golangci-lint run) || ok=0
+    # golangci-lint looks for its configuration in the module and then in each folder above it
+    if find_up "$m" .golangci.yml .golangci.yaml .golangci.toml .golangci.json; then
+      (cd -- "$m" && golangci-lint run) || ok=0
     else (cd -- "$m" && golangci-lint run --config "$here/../assets/golangci.yml") || ok=0; fi
   fi
   if command -v govulncheck >/dev/null; then

@@ -64,6 +64,10 @@ class MemberService(private val memberRepository: MemberRepository) : Logger() {
     @Transactional(readOnly = true)
     fun getEntity(id: UUID): Member =
         memberRepository.findByIdOrNull(id)?.takeUnless { it.isDeleted } ?: throw MemberNotFoundException(id)   // findById is not filtered (PER-35)
+
+    // the restore flow needs the deleted row, and the name says so (SVC-22)
+    @Transactional(readOnly = true)
+    fun getEntityIncludingDeleted(id: UUID): Member = memberRepository.findByIdOrNull(id) ?: throw MemberNotFoundException(id)
 }
 // ✅ the order domain asks it instead of injecting MemberRepository, and stores only the id (PER-21)
 @Service
@@ -154,29 +158,45 @@ class InvoiceGenerator(...) { fun generate(command: GenerateInvoiceCommand): Gen
 
 ## SVC-19 · SVC-20 · SVC-36 · SVC-37 — Cross-domain communication
 
-The deployable `app-service` holds the `user`, `group`, `board` and `notification` domains; `account-service` is another deployable. Creating a group needs the owner's answer (SVC-20 row 2 → inject), creates the group's default board in the same transaction (row 3 → synchronous listener) and notifies the owner after commit (row 3 → `AFTER_COMMIT` listener).
+The deployable `app-service` holds the `user`, `group`, `board` and `notification` domains; `account-service` is another deployable. Creating a group needs the owner's answer (SVC-20 row 2 → inject), creates the group's default board in the same transaction (row 3 → a direct call) and notifies the owner after commit (row 4 → `AFTER_COMMIT` listener on the executor).
 
 ```kotlin
 // group/event/GroupCreatedEvent.kt — owned by the publishing domain, named as a past fact
 data class GroupCreatedEvent(val groupId: UUID, val ownerId: UUID, val name: String)
 
-// group/service/GroupService.kt — injects UserService for an answer; knows nothing about board or notification
+// group/service/GroupService.kt — injects UserService for an answer and BoardService for a write that commits with the group; knows nothing about notification
 @Service
 @Transactional
 class GroupService(
     private val userService: UserService,
+    private val boardService: BoardService,
     private val groupRepository: GroupRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
     fun createGroup(command: CreateGroupCommand): CreateGroupResult {
         val group = groupRepository.save(command.toEntity(ownerId = userService.getActiveEntity(command.ownerId).id))
+        boardService.createDefaultBoard(CreateDefaultBoardCommand(groupId = group.id))   // joins this transaction: both rows commit or neither does
         applicationEventPublisher.publishEvent(GroupCreatedEvent(groupId = group.id, ownerId = command.ownerId, name = group.name))
 
         return CreateGroupResult.from(group)
     }
 }
 
-// board/event/BoardEventListener.kt — the board must commit with the group → synchronous
+// notification/event/NotificationEventListener.kt — a lost notification can be resent → after commit, on the executor, in the Service's own transaction
+@Component
+class NotificationEventListener(private val notificationService: NotificationService) {
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onGroupCreated(event: GroupCreatedEvent) {
+        notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = event.ownerId, groupName = event.name))
+    }
+}
+```
+
+Row 3 when `BoardService` already injects `GroupService`: the direct call would close a bean cycle, so the event carries the write and the listener stays inside the transaction.
+
+```kotlin
+// board/event/BoardEventListener.kt — synchronous: the board still commits with the group
 @Component
 class BoardEventListener(private val boardService: BoardService) {
     @EventListener
@@ -184,30 +204,13 @@ class BoardEventListener(private val boardService: BoardService) {
         boardService.createDefaultBoard(CreateDefaultBoardCommand(groupId = event.groupId))
     }
 }
-
-// notification/event/NotificationEventListener.kt — a lost notification can be resent → after commit, in its own transaction
-@Component
-class NotificationEventListener(
-    private val notificationService: NotificationService,
-    private val transactionRunner: TransactionRunner,
-) {
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    fun onGroupCreated(event: GroupCreatedEvent) {
-        transactionRunner.inNewTx {
-            notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = event.ownerId, groupName = event.name))
-        }
-    }
-}
 ```
 
 ```kotlin
-// ❌ GroupService injects BoardService and NotificationService and ignores what they return — telling, not asking
-fun createGroup(command: CreateGroupCommand): CreateGroupResult {
-    val group = groupRepository.save(command.toEntity(ownerId = userService.getActiveEntity(command.ownerId).id))
-    boardService.createDefaultBoard(CreateDefaultBoardCommand(groupId = group.id))
-    notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = command.ownerId, groupName = group.name))   // also runs before commit
-
-    return CreateGroupResult.from(group)
+// ❌ the write stays in the committing thread — a second pooled connection while the first is still held (SVC-36)
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+fun onGroupCreated(event: GroupCreatedEvent) {
+    transactionRunner.inNewTx { notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = event.ownerId, groupName = event.name)) }
 }
 ```
 

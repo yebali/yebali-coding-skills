@@ -56,7 +56,7 @@ A lookup across a service boundary introduces latency and a new failure path. A 
 
 ### SVC-13 Scope from the principal
 
-An id in the request is a claim; the principal is the only identity the server verified. A scope key read from the body or the query lets any signed-in caller name someone else's rows, and no test written from the happy path notices. Answering 404 rather than 403 for an out-of-scope row keeps the endpoint from confirming which ids exist. The rule lived only in the coverage table (COV-1), which told tests what to expect without telling the code how to get there.
+An id in the request is a claim; the principal is the only identity the server verified. A scope key read from the body or the query lets any signed-in caller name someone else's rows, and no test written from the happy path notices. Answering 404 rather than 403 for an out-of-scope row keeps the endpoint from confirming which ids exist.
 
 ### SVC-14 Bounded input
 
@@ -80,7 +80,7 @@ Expected request failures can swamp the useful traces from server faults. Lazy m
 
 ### SVC-19 Cross-domain communication
 
-**Domains stay separable only when each knows as little as possible about the others.** A Service that injects another domain's Service to push a write or to decorate its Result binds the two domains together: the publisher's code changes whenever a new domain needs to react, and two domains that call each other close a bean cycle. An event reverses the dependency — the reacting domain knows the event, the publisher knows nobody — and composing in the inbound adapter keeps every Service reading its own domain only. Injection stays for the one case an event cannot cover: the Service needs the answer to go on.
+**Domains stay separable only when each knows as little as possible about the others.** A Service that injects another domain's Service to pass on a side effect or to decorate its Result binds the two domains together: the publisher's code changes whenever a new domain needs to react, and two domains that call each other close a bean cycle. An event reverses the dependency — the reacting domain knows the event, the publisher knows nobody — and composing in the inbound adapter keeps every Service reading its own domain only. Injection stays for the two cases where the domains are bound anyway: the Service needs the answer to go on, or its own change is wrong without the other's write.
 
 **The deployable boundary follows the same split with different transport.** Inside one process an event is a method call with no network in between, so it can even share the publisher's transaction. Between deployables nothing is shared, so the question is whether the caller waits. A caller that needs the answer, or whose own result depends on the other side having finished, calls over HTTP: it gets the outcome or the failure on the spot and can roll back. A caller that only tells the other side to act, and whose response and commit do not wait for it, sends a broker message: the same call over HTTP fails when the other side is down and leaves the two sides inconsistent — or, when the failure is swallowed, silently loses the work — while a message waits until the consumer is back and is redelivered. Splitting by "reads over HTTP, writes over the broker" would instead push a message onto a write the end user is waiting on, with no way to hand its result back.
 
@@ -90,13 +90,15 @@ Expected request failures can swamp the useful traces from server faults. Lazy m
 
 A synchronous dependency belongs where its answer drives the current decision. An independent reaction can evolve with its consumer.
 
+A write that must commit with this one is part of the same change. Behind an event the publishing method shows no mandatory step, and a listener that is removed or conditionally disabled leaves incomplete data without an error. A direct call shows the step and fails loudly. The event form remains for a bean cycle, where the direct call cannot be wired.
+
 ### SVC-21 Repository boundaries
 
 Direct access bypasses the owning domain's visibility checks and makes a storage change ripple into unrelated services.
 
 ### SVC-22 Fetch variants
 
-Two otherwise identical lookups are easy to substitute accidentally. A qualifier tells the caller which relation or check it can rely on.
+Two otherwise identical lookups are easy to substitute accidentally. A qualifier tells the caller which relation or check it can rely on. The unusual case carries the longer name, so a caller who picks the obvious method never receives a deleted row.
 
 ### SVC-23 Relation access
 
@@ -152,7 +154,7 @@ A field used repeatedly should identify the collaborator in the caller's vocabul
 
 ### SVC-36 Commit dependency
 
-A reaction that must roll back with its publisher has to run before that commit. A later write needs its own committing boundary.
+A reaction that must roll back with its publisher has to run before that commit. A later write needs a transaction and a connection of its own, and only an executor thread can take one without still holding the publisher's (TX-10).
 
 ### SVC-37 Event ownership
 

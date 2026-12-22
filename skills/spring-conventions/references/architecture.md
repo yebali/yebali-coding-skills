@@ -10,9 +10,9 @@
 | ARC-2 |  | No sub-domain inside a domain that replicates the layer tree | [§2](#2-module-and-package-layout) |
 | ARC-3 |  | Place shared logic by scope of use. Share a permission decision when the same policy governs multiple use cases. Keep independently owned policies local | [§2](#2-module-and-package-layout) |
 | ARC-4 |  | Constructor injection only | [§3](#3-dependency-injection) |
-| ARC-5 |  | Plain control flow first: one Service transaction, a synchronous call, assembly in the controller — a Facade, extra boundaries, executors, `@Async` and AOP only when the plain form cannot work | [§4](#4-prefer-the-plain-option) |
-| ARC-6 |  | No `Executors.new*` or unbounded thread-per-task inside a bean; run background work on a Spring-managed executor | [§5](#5-threads-retries-and-lifecycle) |
-| ARC-7 |  | Retry only transient, repeat-safe failures, through one shared mechanism (`RetryTemplate` or the project's helper); never a hand-written loop | [§5](#5-threads-retries-and-lifecycle) |
+| ARC-5 |  | Plain control flow first: one Service transaction, a synchronous call, assembly in the controller — a Facade, extra boundaries, executors, `@Async` and AOP only when the plain form cannot work or another rule prescribes them | [§4](#4-prefer-the-plain-option) |
+| ARC-6 |  | No `Executors.new*` or unbounded thread-per-task inside a bean; run background work on a Spring-managed executor that never falls back to the calling thread | [§5](#5-threads-retries-and-lifecycle) |
+| ARC-7 |  | Retry only transient, repeat-safe failures, through one shared mechanism that rethrows the original exception (`RetryTemplate.invoke` or the project's helper); never a hand-written loop | [§5](#5-threads-retries-and-lifecycle) |
 | ARC-8 |  | Long-running work starts on `ApplicationReadyEvent` and stops in `@PreDestroy` | [§5](#5-threads-retries-and-lifecycle) |
 | ARC-9 | ⚠ | A singleton bean's mutable field is a thread-safe type; request data never lives in a bean field | [§5](#5-threads-retries-and-lifecycle) |
 | ARC-10 |  | A time-of-day `@Scheduled(cron)` declares `zone` as the application time zone | [§5](#5-threads-retries-and-lifecycle) |
@@ -79,7 +79,7 @@ For example, two import formats that both create a document and an attachment ca
 
 ## 4. Prefer the plain option
 
-**ARC-5** — An advanced framework feature is introduced only when the plain form cannot express the work. The plain form is one Service method — one transaction ([TX-1](transactions.md#2-transaction-boundaries)) — a synchronous call, and assembly at the call site (the inbound adapter). The advanced forms are a `*Facade` ([TX-6](transactions.md#3-external-calls-and-compensation)), extra transaction boundaries (`inTx`, `REQUIRES_NEW`), a dedicated `ThreadPoolTaskExecutor` `@Configuration`, AOP, `@Async` and custom propagation.
+**ARC-5** — An advanced framework feature is introduced only when the plain form cannot express the work. The plain form is one Service method — one transaction ([TX-1](transactions.md#2-transaction-boundaries)) — a synchronous call, and assembly at the call site (the inbound adapter). The advanced forms are a `*Facade` ([TX-6](transactions.md#3-external-calls-and-compensation)), extra transaction boundaries (`inTx`, `REQUIRES_NEW`), a dedicated `ThreadPoolTaskExecutor` `@Configuration`, AOP, `@Async` and custom propagation. A form that another rule prescribes for the case needs no further reason: `inTx` for a row of the table in [TX-9](transactions.md#3-external-calls-and-compensation), `inNewTx` by TX-10, `@Async` on an `AFTER_COMMIT` listener by [SVC-36](service.md#11-spring-events) or TX-5.
 
 Before writing a Facade, pass the **upper gate**:
 
@@ -98,9 +98,11 @@ Before writing a Facade, pass the **upper gate**:
 
 ## 5. Threads, retries and lifecycle
 
-**ARC-6** — No `Executors.new*` and no thread per task inside a bean. Background work runs on a Spring-managed executor, and ARC-5 limits adding new executors.
+**ARC-6** — No `Executors.new*` and no thread per task inside a bean. Background work runs on a Spring-managed executor, and ARC-5 limits adding new executors. A task handed to it never runs in the calling thread, which may still hold a transaction and its connection: `@EnableAsync` is on, because `@Async` runs inline without it, and a full executor rejects the task (`AbortPolicy`, the default) instead of running it in the caller (`CallerRunsPolicy`). Work that needs `CallerRunsPolicy` gets an executor of its own, and with two executors each `@Async` names the one it uses.
 
 **ARC-7** — A retry goes through one shared mechanism — Spring's `RetryTemplate` (`org.springframework.core.retry`) or `@Retryable` by default, or the project's existing helper such as `withRetry` — never a hand-written retry loop. The retry predicate is required: retry only failures that are transient and safe to repeat — never a 4xx, a validation failure, or a non-idempotent call without an idempotency key. A `RetryPolicy` or `@Retryable` without `includes`/`predicate` retries every exception, and a helper takes the predicate without a default (never `isRetryable = { true }`).
+
+The caller must receive the exception the call threw, or a not-found from the retried call never becomes its 404. `RetryTemplate.invoke` rethrows it; `execute` wraps every failure, retried or not, in a checked `RetryException`. In Kotlin `invoke` needs its type argument: without it the lambda resolves to the `Runnable` overload and the result is `Unit`. (Spring Framework before 7.0.3 has no `invoke`: catch `RetryException` and rethrow its `cause`.)
 
 ```kotlin
 private val retryTemplate = RetryTemplate(
@@ -108,11 +110,11 @@ private val retryTemplate = RetryTemplate(
         .maxRetries(3)
         .delay(Duration.ofMillis(200))
         .multiplier(2.0)
-        .includes(ResourceAccessException::class.java)
+        .includes(PaymentUnavailableException::class.java)   // the client's exception for a call without a usable answer (CLI-2)
         .build(),
 )
 
-retryTemplate.execute { paymentClient.getPayment(paymentId) }
+retryTemplate.invoke<PaymentResponse> { paymentClient.getPayment(paymentId) }   // PaymentNotFoundException reaches the caller as it is
 ```
 
 **ARC-8** — Long-running work — a consumer, a socket, a scheduler of its own — starts on `ApplicationReadyEvent` and stops in `@PreDestroy`.
@@ -160,7 +162,7 @@ The `kotlin-conventions` rules hold in every Kotlin project. In a Spring Boot pr
 | KTD-1 | The parameter object of pattern (b) is a Command, Request or Result |
 | KTD-2 | A controller's authenticated-principal parameter (e.g. `authUser: AuthUser`) stays even when the body never reads it: it is the 401 contract, not plumbing — its `HandlerMethodArgumentResolver` throws when the principal is absent |
 | KTD-3 · KTD-4 | A `Custom*RepositoryImpl` follows PER-6 and PER-11 for its QueryDSL predicate assembly instead |
-| KTD-6 | A name Spring fixes is not measured: a Spring Data derived query, and the `With…` qualifier SVC-22 requires |
+| KTD-6 | A name Spring fixes is not measured: a Spring Data derived query, and a qualifier SVC-22 requires |
 | KTD-8 | A Spring or Jackson function counts as one the project already uses; a new util is placed by ARC-3 |
 | KTD-9 | These shapes stand with one implementation: Spring Data repositories, `Custom*Repository` + `Custom*RepositoryImpl` (PER-2), OpenFeign client interfaces, and an interface that removes a bean cycle instead of `@Lazy` (SVC-24) |
 | KTR-5 | The clock is a bean. The test support replaces it with one mutable test clock (TST-28). An entity takes the time as a parameter (PER-28). Auditing timestamps filled by `AuditingEntityListener` use a `DateTimeProvider` backed by the same clock |

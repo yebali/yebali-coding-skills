@@ -30,7 +30,7 @@
 | CTL-22 |  | Model domain resources independently of screens. Separate administrator-only APIs under `/api/v1/admin` with their own permission checks, controllers and DTOs | [§8](#8-restful-api-design) |
 | CTL-23 |  | Combine reads with the same permission and schema. Keep management-only fields, filters and sort keys on the admin API. Reserve `/search` for POST reads with a body | [§8](#8-restful-api-design) |
 | CTL-24 |  | An endpoint carries only resources its own deployable owns | [§8](#8-restful-api-design) |
-| CTL-25 |  | If every consumer of the API ships with it (the team's frontend, deployables of the same system), a field, enum value or endpoint is removed or renamed directly, without a deprecation phase, and its consumers are told or changed in the same change | [§8](#8-restful-api-design) |
+| CTL-25 |  | If every consumer of the API ships with it (the team's frontend, deployables of the same system), the API changes without a deprecation phase: its consumers are told or changed in the same change, and the side that receives a value accepts its new form before the other side sends it (a new clearable `PUT` field is set only once every client returns it) | [§8](#8-restful-api-design) |
 | CTL-26 |  | A paged endpoint defaults to `@PageableDefault(size = 20)`; no per-controller page-size constants | [§9](#9-paging) |
 | CTL-27 |  | A collection that grows with use is paged, and `spring.data.web.pageable.max-page-size` caps the page size | [§9](#9-paging) |
 | CTL-28 |  | Non-HTTP inbound adapters (scheduler, broker or event listener) live in their protocol directory, stay thin and compose like a controller | [§10](#10-non-http-inbound-adapters) |
@@ -148,7 +148,7 @@ Example (inner DTO + `toCommand`, duplicated shapes): [examples](examples/contro
 | Layer | Entity / `@Embeddable` / entity-inner enum usage |
 |---|---|
 | `controller/rest/*Request.kt` · `*Response.kt` | **import itself forbidden** |
-| `service/command/*Command.kt` · `*Result.kt` | as a `companion object { fun from(entity: Xxx) }` parameter only — never a field type ([SVC-7](service.md#3-command-and-result)) |
+| `service/command/*Command.kt` · `*Result.kt` | only in a conversion or a length check, never as a field type ([SVC-7](service.md#3-command-and-result)) |
 | `entity/` | all of it (the JPA mapping itself) |
 
 ```kotlin
@@ -414,7 +414,15 @@ A new type adds an enum value, not an endpoint. A sub-resource read that only re
 - **Internal snapshot reads for non-user callers** — a fixed, parameterless `GET /api/v1/internal/.../latest` polled by a machine caller may sit beside the admin `POST …/search`: the machine caller needs a snapshot, not the admin search body.
 - **Existence checks** — `GET /api/v1/members/exists?email=` answers whether an address is registered; it counts soft-deleted accounts, so it cannot be a filter of the member list (CTL-23).
 
-**CTL-25** — *If every consumer of the API ships with it — the team's own frontend and deployables of the same system.* The API evolves without a deprecation phase, on the same principle as CTL-12. Adding a field or an endpoint is compatible and needs nothing. Removing or renaming a field, an enum value or an endpoint is done directly, and the change names its consumers: the frontend developers are told what went and what replaces it; a client in another deployable of the same system (a Feign client, CLI-1) is changed in the same change and deployed first, so no reader expects a field the provider has stopped sending. A new enum value is announced to the frontend too — a client that switches exhaustively over the generated type breaks on it. `/api/v2` is for a resource whose shape or meaning changes as a whole, which a field-level change cannot express; its v1 endpoint is then removed the same way.
+**CTL-25** — *If every consumer of the API ships with it — the team's own frontend and deployables of the same system.* The API evolves without a deprecation phase, on the same principle as CTL-12. The change names its consumers: the frontend developers are told what went and what replaces it, and a client in another deployable of the same system (a Feign client, CLI-1) is changed in the same change. The two sides are still released one after the other, so for a while an old side talks to a new one. One order is safe: **the side that receives a value accepts both its old and its new form, then the side that sends it changes, then the receiver drops the old form.**
+
+- **What a request carries, the provider receives.** It takes a new endpoint, field or enum value before a client uses it: it drops a field it does not know without an error, and what the user entered would be lost. A new required field stays optional until every client sends it. A field stops being required before a client stops sending it, and an endpoint or an enum value goes once no client uses it.
+- **What a response carries, the clients receive.** They handle a new enum value before the provider sends it: a client that switches exhaustively over the type breaks on a value it does not know. A new field needs no first step, because an old client ignores it. They stop reading a field before the provider drops it, and drop an enum value once the provider no longer sends it.
+- **A rename** is an addition and a removal: the provider carries both names in between. An enum value in a response cannot carry two names, so there the clients accept both.
+
+The order does not cover a clearable field added to an existing `PUT` body, because leaving it out is not an old form but a command to clear it (CTL-21): an old client clears the field on every save. The provider stores and returns the field first, then every client that sends this `PUT` returns the value it read, and only then may a client set it. A browser tab opened before the release still omits it, so a field whose loss matters gets its own URI (form ②) instead.
+
+`/api/v2` is for a resource whose shape or meaning changes as a whole, which a field-level change cannot express; its v1 endpoint is then removed the same way.
 
 ## 9. Paging
 

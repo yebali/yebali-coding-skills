@@ -45,6 +45,7 @@ Include focused tests in the same change for each affected item in the table bel
    |---|---|
    | Controller endpoint | Extends `WebMvcTestSupport` (TST-8), calls the endpoint through `mockMvc` against the mocked Service, and checks the HTTP contract (status, headers, response schema, error code) and the Command the Service received. The full COV-1 variation matrix; one structural-failure case per kind |
    | Public Service method, also one reached only from a listener or scheduler | COV-3: a success test asserting its effect (for a pure-mapping create, one re-read of the stored row), one failure test per domain exception it throws, and an out-of-scope case for a row-scoped method. State effects are asserted here, not in the controller test |
+   | Named domain exception | Its row in the module's exception mapping test (COV-5) |
    | Facade | Its COV-5 cases |
    | `Custom*RepositoryImpl` query | A repository test in `DataJpaTestSupport` |
    | `Command.init {}` | Its COV-5 plain test |
@@ -60,16 +61,16 @@ For larger changes follow [coding-workflow](../coding-workflow/SKILL.md#executio
 Without this skill, an agent writing a feature gets these wrong. Check each one before you finish:
 
 - **KTR-1** — Use `Instant` for persisted and DTO timestamps. Keep `ZonedDateTime` for arithmetic in the application time zone.
-- **ARC-1/ARC-5**: lay out packages as `controller/`, `controller/rest/`, `service/`, `service/command/`, `repository/`, `entity/`, never `api/`, `application/` or `domain/`. Prefer one transaction and a synchronous call; a Facade, an extra boundary, an executor or `@Async` only when the plain form cannot do the work.
+- **ARC-1/ARC-5**: lay out packages as `controller/`, `controller/rest/`, `service/`, `service/command/`, `repository/`, `entity/`, never `api/`, `application/` or `domain/`. Prefer one transaction and a synchronous call; a Facade, an extra boundary, an executor or `@Async` only when the plain form cannot do the work or another rule prescribes it (`@Async` by SVC-36).
 - **CTL-3/CTL-13**: a nullable parameter, never `required = false`; paged results as `PaginationResponse`, never `Page`/`PagedModel`.
 - **CTL-19/CTL-20/CTL-21 · TX-18** ([controller §8](references/controller.md#8-restful-api-design)): no verb in a path — set a state with `PUT …/status`, record an event with a `POST` noun; a creating POST returns `ResponseEntity.created(location)`, a creating PUT 201, other PUT and DELETE 204; a PUT sends the complete body of its URI (omitted nullable = clear, no PATCH, a partial change takes a smaller URI); a `@Version` entity's GET sends an `ETag` under `Cache-Control: no-store` and its form ①/② PUT requires `If-Match` (missing 428, stale 412).
 - **SVC-3/SVC-4/SVC-8**: a Service takes a Command and returns a `*Result`, never a raw `Page`/`List` or a view type. Convert with `request.toCommand()`, `command.toEntity()` and `Result.from(entity)`.
 - **SVC-9/SVC-10/SVC-17**: structural validation goes in `Command.init {}` through `requireValid`, never Bean Validation (CTL-16) or the stdlib `require`.
-- **SVC-19/SVC-20**: never inject another domain's Service just to tell it about your state change — publish an `*Event`. A state change another deployable makes without the caller waiting goes as a `*Message`, not an HTTP call.
-- **TX-1/TX-5/TX-6**: every `@Service` carries class-level `@Transactional`, with `readOnly = true` on the methods that change nothing. A Service injects no outbound client; a flow with an external call is a `*Facade`, or an `AFTER_COMMIT` listener for a side effect.
+- **SVC-19/SVC-20**: a write in another domain that must commit with yours is a direct call to its Service; an effect that may follow your commit is an `*Event`, never an injected Service. A state change another deployable makes without the caller waiting goes as a `*Message`, not an HTTP call.
+- **TX-1/TX-5/TX-6**: every `@Service` of a module with a transaction manager carries class-level `@Transactional`, with `readOnly = true` on the methods that change nothing. A Service injects no outbound client; a flow with an external call is a `*Facade`, or an `AFTER_COMMIT` listener for a side effect.
 - **PER-8/PER-11/PER-12**: two or more filters go into a `*Query` read through `pageByQuery` / `listByQuery`, never a derived `findByAAndBAndC…` or a method taking several filter parameters. A list read is `listByQuery` from the first one — never a derived `findAllBy*`.
 - **PER-19/PER-46** — Use `UUID` for relational primary keys unless the project explicitly documents an exception. Verify upgrade and rollback compatibility before changing an existing key.
-- **PER-21/PER-35**: a reference to another domain's entity is its id (`memberId: UUID`), never a `@ManyToOne`. A soft-delete query states no `deletedAt.isNull`: the shared `@Filter` adds it. The filter skips primary-key loads (`findById`, a `@ManyToOne`, a to-one `join fetch`), so the Service drops a deleted row itself (`getActiveEntity` or an `isDeleted` check).
+- **PER-21/PER-35**: a reference to another domain's entity is its id (`memberId: UUID`), never a `@ManyToOne`. A soft-delete query states no `deletedAt.isNull`: the shared `@Filter` adds it. The filter skips primary-key loads (`findById`, a `@ManyToOne`, a to-one `join fetch`), so the Service's `getEntity` drops a deleted row itself, and only `getEntityIncludingDeleted` returns one.
 - **CFG-6/CFG-9**: a `@ConfigurationProperties` field is read by code, and its default lives in the yml only, never as a Kotlin default.
 - **TST-8**: a controller test extends `WebMvcTestSupport` and mocks the Service; a repository test extends `DataJpaTestSupport`; a Service test runs in the full context and is never `@Transactional`.
 

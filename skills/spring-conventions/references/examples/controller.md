@@ -239,7 +239,7 @@ fun upsertOrderParticipant(
     }
 ```
 
-`memo` omitted and `"memo": null` both clear the memo. `ifMatchVersion` is the project's one shared `If-Match` parser: a missing header throws the common precondition-required exception (428), a value that is not a quoted version fails structural validation (400). `created: Boolean` is a domain outcome of the Result, never an HTTP status.
+`memo` omitted and `"memo": null` both clear the memo. `ifMatchVersion` is the project's one shared `If-Match` parser ([TX-18](../transactions.md#4-lock-selection)). `created: Boolean` is a domain outcome of the Result, never an HTTP status.
 
 ## CTL-30 — Thin controller before and after
 

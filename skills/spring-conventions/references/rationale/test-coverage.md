@@ -18,7 +18,7 @@ A test that calls a private method directly can pass after production stops reac
 
 ### COV-5 Independent decisions
 
-A focused case identifies the precise policy that failed when several adapters reuse the same logic.
+A focused case identifies the precise policy that failed when several adapters reuse the same logic. The exception handler is one object behind every endpoint, so one row per exception type observes the whole mapping.
 
 ### COV-6 HTTP client wiring
 

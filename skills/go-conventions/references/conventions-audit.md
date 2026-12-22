@@ -22,7 +22,7 @@ The rules themselves are the Hard Rules tables of `design.md` and `testing.md`; 
 
 ## Judgment queue
 
-These findings are `ask`, never `fix`: a restructure under GO-1 to GO-6 · a module whose own `golangci-lint` configuration lacks a linter of `assets/golangci.yml` (GO-8, `all` mode) · a module whose test target does not run `-race -shuffle=on` (GOT-6, `all` mode) · any finding with no rule-backed change.
+These findings are `ask`, never `fix`: a restructure under GO-1 to GO-6 · a module whose `golangci-lint` configuration lacks a linter of `assets/golangci.yml` (GO-8, `all` mode) · a module whose test target does not run `-race -shuffle=on` (GOT-6, `all` mode) · any finding with no rule-backed change.
 
 ## Tests — for `check-tests`
 

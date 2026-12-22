@@ -28,8 +28,8 @@ private val tx = TransactionTemplate(requireNotNull(transactionTemplate.transact
 // ❌ readOnly hidden in a field of the raw template, around a pure read (TX-8, TX-9)
 private val readTransactionTemplate = transactionTemplate.asReadOnly()
 val page = readTransactionTemplate.execute { ... }
-// ✅ an AFTER_COMMIT listener's write (TX-10)
-transactionRunner.inNewTx { notificationService.notifyGroupCreated(command) }
+// ✅ a synchronous listener's write that must survive the publisher's rollback (TX-10)
+transactionRunner.inNewTx { signInAttemptService.recordFailure(command) }
 // ❌ inTx inside a Service or a Facade — the Service method is the boundary (TX-1, TX-6)
 ```
 
@@ -60,7 +60,7 @@ class OrderFacade(private val orderService: OrderService, private val paymentCli
         } catch (e: PaymentDeclinedException) {              // the receiver definitively rejected the operation
             safeDeleteOrder(orderId = order.id, memberId = command.memberId)      // explicit compensation
             throw e
-        }                                                    // a timeout, reset or 5xx is an unknown outcome: it propagates, and the order stays PAYMENT_PENDING for reconciliation
+        }                                                    // a timeout, reset or 5xx is an unknown outcome (PaymentUnavailableException, CLI-2): it propagates, and the order stays PAYMENT_PENDING for reconciliation
 
         return orderService.completePayment(CompletePaymentCommand(orderId = order.id, paymentId = payment.id))
             .let { PlaceOrderResult.from(order = it, payment = payment) }

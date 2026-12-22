@@ -93,10 +93,10 @@ A test that needs real delivery starts the worker through its public `start()` (
 
 | Verification target | Description | Example |
 |---|---|---|
-| HTTP status codes and headers | Correct status code, and the headers [CTL-20](controller.md#8-restful-api-design) fixes | 200, 201 + `Location`, 204, 400, 401, 403, 404, 409, 412, 428; `ETag` and `Cache-Control: no-store` on a versioned single GET |
+| HTTP status codes and headers | Correct status code, and the headers [CTL-20](controller.md#8-restful-api-design) fixes | 200, 201 + `Location`, 204, 400, 401, 403, 428; `ETag` and `Cache-Control: no-store` on a versioned single GET |
 | Request binding | Body, path and query values arrive in the Command the mocked Service receives | `verify { orderService.pageOrders(match { it.status == OrderStatus.PAID }) }` |
 | Request validation | `Command.init {}` runs inside `toCommand`, before the Service is called | Blank strings, out-of-range values → 400 with `$.type` |
-| Error response | The exception a stubbed Service throws becomes its status and its ErrorCode in `$.type` (TST-21) | `every { orderService.getOrder(any()) } throws OrderNotFoundException(orderId)` → 404, `ORDER-1000` |
+| Error response | A named exception becomes its status and its ErrorCode in `$.type` (TST-21), once per exception type in the module's mapping test ([COV-5](test-coverage.md#4-areas-that-must-have-a-standalone-test)) | `OrderNotFoundException` → 404, `ORDER-1000` |
 | Response structure | The JSON built from a stubbed Result | `jsonPath("$.id")`, `jsonPath("$.status")` |
 | Authentication and authorization | Principal resolution; the endpoint permission where the endpoint has one | 401 without credentials; 403 without the endpoint permission (permission-gated endpoint) |
 

@@ -34,28 +34,36 @@ check "branch: committed, modified and untracked" "svc/api/api.go svc/api/api_te
 
 # lint — stub tools on PATH record how they were called
 B=$T/bin; mkdir -p "$B"; L=$T/calls.log
-for t in go gofmt; do printf '#!/bin/sh\nexit 0\n' > "$B/$t"; done
+printf '#!/bin/sh\nexit 0\n' > "$B/go"
+cat > "$B/gofmt" <<'FORMAT'
+#!/bin/bash
+mode=$1; shift
+[ "${1:-}" != -- ] || shift
+case "$mode" in
+  -l) grep -rl UNFORMATTED "$@" ;;   # -r: gofmt lists the files under a folder too
+  -w) printf '%s\0' "$@" >> "$LOG" ;;
+esac
+exit 0
+FORMAT
+export LOG=$T/format.log
 printf '#!/bin/sh\necho "golangci-lint $(basename "$PWD") $*" >> "%s"\n' "$L" > "$B/golangci-lint"
 printf '#!/bin/sh\nexit ${VULN_RC:-0}\n' > "$B/govulncheck"
 chmod +x "$B"/*
 mkdir -p own && echo 'module own' > own/go.mod && echo 'package own' > own/own.go && echo 'version: "2"' > own/.golangci.yml
+mkdir -p group/inner && echo 'module inner' > group/inner/go.mod && echo 'package inner' > group/inner/inner.go && echo 'version = "2"' > group/.golangci.toml
 lint() { PATH="$B:$PATH" bash "$S/go-lint.sh" "$@" >/dev/null 2>&1; echo $?; }
 check "lint: clean exits 0" "0" "$(lint)"
-check "lint: a module without a config gets the GO-8 set, one with a config its own" \
-  "golangci-lint own run golangci-lint svc run --config $S/../assets/golangci.yml " "$(LC_ALL=C sort "$L" | tr '\n' ' ')"
+check "lint: the GO-8 set only without a config in the module or a folder above it" \
+  "golangci-lint inner run golangci-lint own run golangci-lint svc run --config $S/../assets/golangci.yml " "$(LC_ALL=C sort "$L" | tr '\n' ' ')"
+echo '// UNFORMATTED' | tee -a svc/testdata/t.go svc/vendor/x/x.go >> svc/api/kind_string.go
+check "lint: an unformatted testdata, vendor or generated file does not fail the module" "0" "$(lint)"
+echo '// UNFORMATTED' > svc/api/draft.go
+check "lint: an unformatted file in scope fails the module" "1" "$(lint)"
+rm svc/api/draft.go
 check "lint: a reported vulnerability fails the module" "1" "$(VULN_RC=3 lint)"
 check "lint: govulncheck that cannot run does not fail the module" "0" "$(VULN_RC=1 lint)"
 
-# Capture the real write targets, including the path boundaries.
-cat > "$B/gofmt" <<'FORMAT'
-#!/bin/bash
-if [ "$1" = -w ]; then
-  shift
-  [ "${1:-}" != -- ] || shift
-  printf '%s\0' "$@" >> "$LOG"
-fi
-FORMAT
-export LOG=$T/format.log
+# --fix — the stub records the real write targets, including the path boundaries
 echo '// modified' >> svc/api/kind_string.go
 mkdir -p "other module"
 echo 'module other' > 'other module/go.mod'
@@ -68,7 +76,7 @@ for mode in '' --all; do
   check "list equals formatter input $mode" 0 "$?"
   check "space survives and generated excluded $mode" "other module/주문 draft.go" "$(bash "$S/go-lint.sh" --list $mode | grep -E 'draft|kind_string')"
 done
-git add svc own 'other module' && commit modules
+git add svc own group 'other module' && commit modules
 git branch release
 echo '// update' >> svc/api/kind_string.go
 : > "$LOG"

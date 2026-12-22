@@ -104,7 +104,7 @@ When an endpoint in one service takes or returns another service's data, the cli
 
 ### CTL-25 No deprecation phase
 
-When the frontend ships with the backend and the other clients are deployables of the same system, every consumer is known and can change in step. A deprecation phase would keep dead fields alive for consumers that do not exist; telling the frontend and changing the internal clients in the same change replaces it.
+When the frontend ships with the backend and the other clients are deployables of the same system, every consumer is known and can change in step. A deprecation phase would keep dead fields alive for consumers that do not exist; telling the frontend and changing the internal clients in the same change replaces it. Knowing every consumer does not release them at the same instant: between two deployments an old side talks to a new one, so each change has an order in which neither meets something it cannot handle.
 
 ### CTL-26 Default page size
 

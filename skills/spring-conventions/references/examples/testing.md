@@ -202,19 +202,6 @@ class OrderControllerTest : WebMvcTestSupport() {
     }
 
     @Nested
-    inner class `order retrieval` {
-        @Test
-        fun `GET api_v1_orders_orderId returns 404 when the Service reports no such order`() {
-            val orderId = UUID.randomUUID()
-            every { orderService.getOrder(any()) } throws OrderNotFoundException(orderId)
-
-            mockMvc.perform(get("/api/v1/orders/$orderId").with(buildAuth(UUID.randomUUID())))
-                .andExpect(status().isNotFound)
-                .andExpect(jsonPath("$.type").value("ORDER-1000"))
-        }
-    }
-
-    @Nested
     inner class `order paging` {
         @Test
         fun `GET api_v1_orders passes the status filter and the page size to the Service`() {
@@ -232,12 +219,9 @@ class OrderControllerTest : WebMvcTestSupport() {
 
 ## TST-21 — Exception and ErrorCode assertions
 
-```kotlin
-// Controller test — the stubbed Service throws; status + ErrorCode in $.type
-mockMvc.perform(get("/api/v1/orders/$orderId").with(buildAuth(memberId)))
-    .andExpect(status().isNotFound)
-    .andExpect(jsonPath("$.type").value("ORDER-1000"))
+Status and ErrorCode in `$.type`: the mapping test of [COV-5](test-coverage.md#cov-5--exception-mapping-test).
 
+```kotlin
 // Service test — the exception type is the assertion
 assertThatThrownBy { orderService.get(UUID.randomUUID()) }
     .isInstanceOf(OrderNotFoundException::class.java)

@@ -7,12 +7,12 @@
 | ID | ⚠ | Rule | Detail |
 |---|---|---|---|
 | SVC-1 |  | Read the callers, tests and dependents of a Service or Entity before changing it | [§2](#2-method-signatures) |
-| SVC-2 | ⚠ | Internal entity-returning methods are named bare `getEntity`/`findEntityBy…`/`listEntitiesBy…`; a qualifier only disambiguates | [§2](#2-method-signatures) |
+| SVC-2 | ⚠ | Internal entity-returning methods are named bare `getEntity`/`findEntityBy…`/`listEntitiesBy…` and leave out soft-deleted rows; a qualifier only disambiguates | [§2](#2-method-signatures) |
 | SVC-3 |  | A Service takes a Command and returns a `*Result` (or an entity to another Service), never a Response | [§2](#2-method-signatures) |
 | SVC-4 |  | Multiple results are wrapped in a `List*Result`/`Page*Result`, never a raw `List<*Result>` | [§2](#2-method-signatures) |
 | SVC-5 |  | No raw entity-field value as a public return | [§2](#2-method-signatures) |
 | SVC-6 |  | DTOs a Command or Result uses are its own inner data classes; duplicate a shape, never extract it | [§3](#3-command-and-result) |
-| SVC-7 |  | Entity types are never Command/Result field types; an entity appears only as a `from(entity)` parameter | [§3](#3-command-and-result) |
+| SVC-7 |  | Entity types are never Command/Result field types; an entity is named only in a conversion (`from(entity)`, `toEntity()`) or a length check | [§3](#3-command-and-result) |
 | SVC-8 |  | Conversions: `request.toCommand(…)`, `command.toEntity()`, `Result.from(entity)` | [§3](#3-command-and-result) |
 | SVC-9 |  | Validation prefixes: `check*` throws, `verify*` returns a result, `is*`/`can*`/`has*` return Boolean; no `validate*` | [§4](#4-validation) |
 | SVC-10 |  | Structural validation in `Command.init {}` through `requireValid`, business validation in a private `check*` | [§4](#4-validation) |
@@ -25,9 +25,9 @@
 | SVC-17 |  | Failure forms follow the table: `requireValid` for a Command's structural check, a named domain exception for a business failure, `requireNotNull` only for internal invariants; no stdlib assert or generic exception in Service/Command | [§5](#5-exceptions-and-failure-forms) |
 | SVC-18 |  | A 4xx is logged without its stack trace, message built inside the lambda; a 5xx keeps the trace | [§5](#5-exceptions-and-failure-forms) |
 | SVC-19 |  | Between deployables a call the caller waits on is an HTTP client call and a state change the caller does not wait for is a `*Message` over the message broker; domains inside one deployable follow SVC-20 | [§6](#6-cross-domain-access) |
-| SVC-20 |  | Between domains of one deployable: compose outputs in the inbound adapter, inject another domain's Service only to use its answer, publish an event when a state change affects another domain; asking and telling are decided by the caller's outcome, not the return type | [§6](#6-cross-domain-access) |
+| SVC-20 |  | Between domains of one deployable: compose outputs in the inbound adapter; call another domain's Service to use its answer or for a write that must commit with yours; publish an event for an effect that may follow your commit | [§6](#6-cross-domain-access) |
 | SVC-21 |  | Never inject another domain's Repository; call its Service (listed exceptions) | [§6](#6-cross-domain-access) |
-| SVC-22 |  | A qualified entity-returning variant exists only for a different fetch graph or an extra check, and its name says which | [§6](#6-cross-domain-access) |
+| SVC-22 |  | A qualified entity-returning variant exists only for a different fetch graph, an extra check or soft-deleted rows, and its name says which | [§6](#6-cross-domain-access) |
 | SVC-23 |  | Choose the fetch strategy from the caller's access pattern; traversal outside the transaction or in a loop is always a fetch join | [§6](#6-cross-domain-access) |
 | SVC-24 |  | Never `@Lazy` to break a bean cycle; move the unnatural edge | [§6](#6-cross-domain-access) |
 | SVC-25 |  | Public methods in CRUD order; state transitions and other actions come last | [§7](#7-method-order) |
@@ -39,9 +39,9 @@
 | SVC-31 |  | Enum layers follow the boundaries the enum crosses; never merge the entity enum with the service enum | [§9](#9-enum-layer-separation) |
 | SVC-32 |  | Enum mappers are `{Domain}EnumMapper`/`{Protocol}EnumMapper` with an `else`-less `when` and `to{Layer}{Type}` names | [§9](#9-enum-layer-separation) |
 | SVC-33 |  | An unknown external code is skipped with a WARN log, never stored or thrown (an `@Enumerated` column: PER-45) | [§9](#9-enum-layer-separation) |
-| SVC-34 |  | `@Service` only for a transactional domain use-case entry point; a flow with an outbound call is a `*Facade`; other beans are `@Component` with a role suffix | [§10](#10-service-vs-component) |
+| SVC-34 |  | `@Service` only for the bean a domain use case is entered through; a flow with an outbound call is a `*Facade`; other beans are `@Component` with a role suffix | [§10](#10-service-vs-component) |
 | SVC-35 |  | Drop a bean's suffix and keep it only if what remains is not a usable name | [§10](#10-service-vs-component) |
-| SVC-36 |  | A listener that must commit with the publisher is a synchronous `@EventListener`; one that may run after commit is `AFTER_COMMIT` and writes through `inNewTx` | [§11](#11-spring-events) |
+| SVC-36 |  | An effect that may follow the commit is an `AFTER_COMMIT` listener, `@Async` when it writes to the DB; a synchronous `@EventListener` only where SVC-20's direct call would close a bean cycle, or for a write that must survive the publisher's rollback (TX-10) | [§11](#11-spring-events) |
 | SVC-37 |  | The publishing domain owns the event class; the affected domain owns a thin listener that delegates to its own Service | [§11](#11-spring-events) |
 | SVC-38 |  | An event carries ids plus the data its listeners need; never an entity, an `@Embeddable`, an entity-inner enum or the authenticated principal object | [§11](#11-spring-events) |
 | SVC-39 |  | Enable fallback only for commit-phase listeners that must also handle publication outside a transaction | [§11](#11-spring-events) |
@@ -61,7 +61,7 @@ Services live in `service/*.kt`, Commands and Results in `service/command/*.kt`.
 
 **SVC-1** — Before changing a Service or Entity, follow usages through callers, dependents and tests. Identify the contract each relies on, including missing rows, side effects and transaction timing. Verify changed behavior through the affected entry points and add a regression case for any previously untested assumption.
 
-**SVC-2** — An entity-returning method that another Service calls drops the domain noun, because the receiver already carries it: bare `getEntity`/`findEntityBy…` for one row, `listEntitiesBy…`/`getEntities` for several. `get*` throws the owning domain's not-found exception when the row is absent; `find*` returns null. A qualifier appears only to disambiguate (`getEntityWithItems`, `getActiveEntity`; [SVC-22](#6-cross-domain-access)). These methods are internal: a Controller never calls them, and each is `@Transactional(readOnly = true)` ([TX-1](transactions.md#2-transaction-boundaries)), which joins the caller's transaction when one is open. ✅ `getEntity(id): Order` ❌ `getOrderEntity(id)`
+**SVC-2** — An entity-returning method that another Service calls drops the domain noun, because the receiver already carries it: bare `getEntity`/`findEntityBy…` for one row, `listEntitiesBy…`/`getEntities` for several. `get*` throws the owning domain's not-found exception when the row is absent; `find*` returns null. A soft-deleted row counts as absent; an own-PK read still returns it ([PER-35](persistence.md#8-soft-delete)), so the method drops it. A qualifier appears only to disambiguate (`getEntityWithItems`, `getEntityIncludingDeleted`; [SVC-22](#6-cross-domain-access)). These methods are internal: a Controller never calls them, and each is `@Transactional(readOnly = true)` ([TX-1](transactions.md#2-transaction-boundaries)), which joins the caller's transaction when one is open. ✅ `getEntity(id): Order` ❌ `getOrderEntity(id)`
 
 **SVC-3** — A Service accepts a Command and returns a `*Result`, never an Entity or a Response. The one exception is the internal entity-returning method of SVC-2.
 
@@ -117,7 +117,7 @@ File placement — one class per file at the `service/command/` root — follows
 
 When several operations enforce the same domain decision, put that decision in its owning domain and let each operation map its own contract to it. For example, the file domain can decide which session uploads are missing or outside the allowed path. Each caller still owns its error response and validation order.
 
-**SVC-7** — `@Entity`, `@Embeddable` and entity-inner enum types are never Command/Result field types: use an inner DTO and the service-layer enum (duplication allowed). An entity import appears only as the parameter of a `companion object { fun from(entity: Xxx) }` factory. The controller-side rule is [CTL-6](controller.md#4-request-and-response-dtos).
+**SVC-7** — `@Entity`, `@Embeddable` and entity-inner enum types are never Command/Result field types: use an inner DTO and the service-layer enum (duplication allowed). The rule limits what the DTO carries, not what its file imports: a conversion (SVC-8, [CTL-31](controller.md#13-shared-module-wire-dto-mapping)) and a check against an entity's length constant ([SVC-14](#4-validation)) may name the entity. The controller-side rule is [CTL-6](controller.md#4-request-and-response-dtos).
 
 ```kotlin
 // ❌ an @Embeddable and an entity-inner enum leaking into a Command (Address here is the entity type)
@@ -156,7 +156,7 @@ Forbidden: the `validate*` prefix (its meaning overlaps `check*` and `verify*`);
 
 **SVC-12** — The `resolve*` prefix says nothing about cost: it spans pure in-memory computation (`resolveThumbnail`) and remote round trips (`MemberReader.resolveMembers` calls another service per page). A `resolve*` that crosses a service boundary therefore carries a one-line KDoc naming the callee — the summary trigger of [KTS-11](../../kotlin-conventions/references/style.md#5-comments-and-kdoc) — not a line comment. Its call site never folds it into a `.let {}` chain, so the remote call stays visible ([KTD-1](../../kotlin-conventions/references/design.md#2-single-use-intermediates)).
 
-**SVC-13** — A row-scoped operation reads or changes only the rows inside the caller's scope: the caller's own rows, or those of the group or tenant the caller belongs to. The scope key — the owner, group or tenant id — comes from the authenticated principal (`request.toCommand(authUser.id)`, [CTL-1](controller.md#2-endpoint-signatures)), never from a body field, a query parameter or a path segment, which the client fills with any id it likes. The Service applies the key where the row is read: a list or page read carries it as a filter of the `*Query`, and a single read or a write checks it in a private `check*`. A row outside the scope raises the domain's `*NotFoundException` — the answer for a row that does not exist, so the response never confirms that the id is real ([COV-1](test-coverage.md#2-controller-coverage)). An owner id the client does send is legitimate only where the caller may act on other people's rows — an `/api/v1/admin` endpoint ([CTL-22](controller.md#8-restful-api-design)) or a permission-gated one — and there it is an ordinary filter, with the permission as the gate.
+**SVC-13** — A row-scoped operation reads or changes only the rows inside the caller's scope: the caller's own rows, or those of the group or tenant the caller belongs to. The scope key — the owner, group or tenant id — comes from the authenticated principal (`request.toCommand(authUser.id)`, [CTL-1](controller.md#2-endpoint-signatures)), never from a body field, a query parameter or a path segment, which the client fills with any id it likes. The Service applies the key where the row is read: a list or page read carries it as a filter of the `*Query`, and a single read or a write checks it in a private `check*`. A row outside the scope raises the domain's `*NotFoundException` — the answer for a row that does not exist, so the response never confirms that the id is real ([COV-3](test-coverage.md#3-service-coverage)). An owner id the client does send is legitimate only where the caller may act on other people's rows — an `/api/v1/admin` endpoint ([CTL-22](controller.md#8-restful-api-design)) or a permission-gated one — and there it is an ordinary filter, with the permission as the gate.
 
 ❌ `@RequestParam memberId: UUID` → `PageOrderCommand(memberId = memberId, …)` (any member pages any member's orders) — ✅ `authUser: AuthUser` → `PageOrderCommand(memberId = authUser.id, …)`
 
@@ -222,7 +222,7 @@ A *deployable* is one application that is built, deployed and run on its own (`a
 
 | Boundary | The need | Means |
 |---|---|---|
-| Domain ↔ domain, same deployable | A state change that affects the other domain | In-process `*Event` (SVC-20) |
+| Domain ↔ domain, same deployable | A state change that affects the other domain | The other domain's Service when both must commit together, otherwise an in-process `*Event` (SVC-20) |
 | Domain ↔ domain, same deployable | The other domain's answer | The other domain's Service (SVC-20) |
 | Deployable ↔ deployable | The caller waits on the outcome — a read, or a command whose result the caller returns or whose failure must reach the caller | HTTP client `*Client` ([CLI-1](client.md#2-feign-clients)) |
 | Deployable ↔ deployable | The caller tells the other deployable to act and neither its response nor its own commit waits for it | `*Message` over the message broker ([SVC-43](#13-transport-dto-suffix)) |
@@ -235,31 +235,34 @@ Between deployables the test in one line: **would the caller's own result be wro
 |---|---|---|
 | 1 | Several domains' data gathered into one output (a response, a Command) | The inbound adapter calls each domain's Service and composes the Results ([CTL-30](controller.md#12-thin-controller), [CTL-28](controller.md#10-non-http-inbound-adapters)); each Service reads only its own domain |
 | 2 | A Service's own logic uses another domain's answer — a lookup, a precondition check, a generated id | Inject that domain's Service and call it (never its Repository, SVC-21) |
-| 3 | A state change in one domain (create, update, delete, transition) affects another domain — its data, or a side effect such as a notification, an external call or a cache eviction — and the changing domain does not use the outcome | The changing domain publishes an `*Event`; the affected domain handles it in its own listener ([§11](#11-spring-events)). The publisher never injects the affected domain's Service for this |
+| 3 | A state change in one domain (create, update, delete, transition) needs a write in another domain that must commit or roll back with it (a new group and its default board) | Inject that domain's Service and call it in the same Service method; it joins the transaction. Only when the injection would close a bean cycle, because that domain already depends on this one, publish an `*Event` that a synchronous `@EventListener` of that domain handles ([SVC-36](#11-spring-events)) |
+| 4 | A state change affects another domain — its data, or a side effect such as a notification, an external call or a cache eviction — and the effect may follow the commit | The changing domain publishes an `*Event`; the affected domain handles it in its own `AFTER_COMMIT` listener ([§11](#11-spring-events)). The publisher never injects the affected domain's Service for this |
 
-The test in one line: **asking** another domain → inject; **telling** it → event; **decorating** an output → adapter. The caller's outcome decides which one a call is, not the return type. A call made *after* the Service changed its own state, whose result the Service discards, is telling (row 3). A call made *before* the Service's own writes, whose exception stops the Service — a precondition check, a one-time-use gate — is asking (row 2) even when it returns `Unit`; an event there would move the gate after the writes. An effect the request promised and that must stay out of the transaction, such as deleting stored files after commit, is a step of a Facade ([TX-6](transactions.md#3-external-calls-and-compensation)), not a row 3 violation. Following these rows keeps most bean cycles from forming ([SVC-24](#6-cross-domain-access)).
+The test in one line: **asking** another domain → inject; **telling** it → inject if this change would have to roll back when the other write fails (row 3), otherwise an event, whose listener [SVC-36](#11-spring-events) picks; **decorating** an output → adapter. The caller's outcome decides which one a call is, not the return type. A call made *after* the Service changed its own state, whose result the Service discards, is telling. A call made *before* the Service's own writes, whose exception stops the Service — a precondition check, a one-time-use gate — is asking (row 2) even when it returns `Unit`; an event there would move the gate after the writes. An effect the request promised and that must stay out of the transaction, such as deleting stored files after commit, is a step of a Facade ([TX-6](transactions.md#3-external-calls-and-compensation)), not a row 4 violation.
 
 ```kotlin
 // ✅ row 2 — creating a group needs the owner's answer: is the user active?
 val owner = userService.getActiveEntity(command.ownerId)
-// ✅ row 3 — the board domain reacts to the new group; GroupService never injects BoardService
-applicationEventPublisher.publishEvent(GroupCreatedEvent(groupId = group.id, ownerId = owner.id, name = group.name))
-// ❌ row 3 written as an injection — the return value is unused, so this is telling, not asking
+// ✅ row 3 — a group never exists without its default board: a direct call that joins this transaction
 boardService.createDefaultBoard(CreateDefaultBoardCommand(groupId = group.id))
+// ✅ row 4 — the owner's notification may follow the commit; GroupService never injects NotificationService
+applicationEventPublisher.publishEvent(GroupCreatedEvent(groupId = group.id, ownerId = owner.id, name = group.name))
+// ❌ row 4 written as an injection — it runs before the commit, and its failure rolls the group back
+notificationService.notifyGroupCreated(NotifyGroupCreatedCommand(userId = owner.id, groupName = group.name))
 ```
 
 Example: [SVC-19 · SVC-20 · SVC-36 · SVC-37](examples/service.md#svc-19--svc-20--svc-36--svc-37--cross-domain-communication).
 
 | Dependency | Allowed |
 |---|---|
-| A Service → B Service | ✅ only to use B's answer (SVC-20 row 2) |
+| A Service → B Service | ✅ SVC-20 rows 2 and 3 only |
 | A Service → B Repository | ❌ (SVC-21; exceptions in [§6.2](#62-repository-access-exceptions)) |
 | A Service throws B's exception | ❌ ([SVC-16](#5-exceptions-and-failure-forms)) |
 | A Service → B Entity via `B.getEntity()` | ⚠️ internal only ([SVC-2](#2-method-signatures)) |
 
 **SVC-21** — A Service never injects another domain's Repository; it calls that domain's Service. The only classes that may inject other domains' repositories are listed in [§6.2](#62-repository-access-exceptions).
 
-**SVC-22** — A qualified entity-returning variant exists for two things only: a different fetch graph (`getEntityWithItems`, `getEntityWithPayments`) or an encapsulated extra check (`getActiveEntity`, which also drops the soft-deleted row an own-PK read returns — [PER-35](persistence.md#8-soft-delete)). The method name says which; a KDoc does not explain the fetch graph or the check ([KTS-11](../../kotlin-conventions/references/style.md#5-comments-and-kdoc)).
+**SVC-22** — A qualified entity-returning variant exists for three things only: a different fetch graph (`getEntityWithItems`, `getEntityWithPayments`), an encapsulated extra check (`getActiveEntity`, which also rejects a suspended member), or the soft-deleted rows the bare method leaves out (`getEntityIncludingDeleted`, for a restore or an audit; SVC-2). A variant that only drops deleted rows does not exist: that is the bare method. The method name says which; a KDoc does not explain the fetch graph or the check ([KTS-11](../../kotlin-conventions/references/style.md#5-comments-and-kdoc)).
 
 Example: [SVC-2 · SVC-21](examples/service.md#svc-2--svc-21--cross-domain-entity-returning-method).
 
@@ -301,7 +304,7 @@ Only these kinds of class may inject other domains' repositories (SVC-21). Every
 |---|---|---|
 | (1) Move to the side-effect handler | A domain transaction needs a cross-service token or resource → the listener that owns the call mints it after commit | A `MemberEventListener` issues its own internal token for the downstream call |
 | (2) Compose in the inbound adapter | A read output is *decorated* with another domain's data → the adapter calls both Services (the default of [SVC-20](#6-cross-domain-access) row 1) | `GroupController` composes the owner through `UserService` |
-| (3) Publish a domain event | One domain bundles another's *writes* → publish instead of calling (the default of [SVC-20](#6-cross-domain-access) row 3; listener kind by [SVC-36](#11-spring-events)) | `GroupService.createGroup` publishes `GroupCreatedEvent`; `BoardEventListener` creates the default board in the same transaction |
+| (3) Publish a domain event | One domain calls another's *writes* while that domain depends on it → publish instead of calling ([SVC-20](#6-cross-domain-access) row 3 or 4; listener kind by [SVC-36](#11-spring-events)) | `BoardService` already injects `GroupService` → `GroupService.createGroup` publishes `GroupCreatedEvent`, and a synchronous `BoardEventListener` creates the default board in the same transaction |
 | (4) Check for a fake cycle | Check whether the back-reference exists at all — with one direction only there is no cycle, so delete the `@Lazy` | A `@Lazy` whose reverse path does not exist |
 
 Do not extract the shared read contract into a small lookup `@Component` (the read-port escape); use (1)–(3). When `@Lazy` is truly unavoidable (a boundary whose split costs too much), its KDoc names the current cyclic dependencies and when the lazy dependency is resolved. The approval rationale and any proposed boundary change stay in decision records, not source comments.
@@ -389,11 +392,11 @@ Example: [SVC-31 · SVC-32](examples/service.md#svc-31--svc-32--enummapper).
 
 ## 10. Service vs Component
 
-**SVC-34** — `@Service` marks a transactional domain use-case entry point. Every other bean or pure function takes the annotation and suffix of its role:
+**SVC-34** — `@Service` marks the bean a domain use case is entered through. Every other bean or pure function takes the annotation and suffix of its role:
 
 | Category | Annotation | Suffix | Test |
 |---|---|---|---|
-| Domain use case (transaction boundary) | `@Service` with class-level `@Transactional` ([TX-1](transactions.md#2-transaction-boundaries)) | `*Service` | Entry point for a transactional use case on a domain entity |
+| Domain use case | `@Service`, with class-level `@Transactional` where [TX-1](transactions.md#2-transaction-boundaries) asks for it | `*Service` | A controller, a listener, a Facade or another Service enters a use case of the domain through it, and the use case makes no outbound call |
 | Flow with an outbound call | `@Component` | `*Facade` | Sequences Service calls and outbound calls outside any transaction ([TX-6](transactions.md#3-external-calls-and-compensation)); injects no Repository and carries no `@Transactional` |
 | Spring lifecycle and event glue | `@Component` | `*Listener`/`*Handler`/`*Scheduler`/`*Filter`/`*Interceptor`/`*Initializer`/`*Verifier`/`*Runner` | Receives a framework callback (event, packet, broker message, schedule, boot, `preHandle`). A message-broker subscriber is a `*Listener` too, never `*Consumer`. `*Runner` here means a bean driven by a callback; a wrapper that runs something on request (`TransactionRunner`) belongs to the row below |
 | External system or library wrapper | `@Component` | The role's own noun: `*Publisher`, `*Broadcaster`, `*Notifier`, `*Store`, `*Lookup`, `*Recorder`, `*Registry`, `*Registrar`, `*Issuer`, `*Reader`, `*Runner`, `*Throttle`, `*Auditor`; `*Template`/`*Executor` only when dropping the suffix leaves no usable name (SVC-35) | Wraps a PostgreSQL feature, Redis, a message broker, an OS API, a thread pool or an external library, or fronts a remote read another service answers (`MemberReader`) |
@@ -403,7 +406,7 @@ Example: [SVC-31 · SVC-32](examples/service.md#svc-31--svc-32--enummapper).
 | Framework SPI implementation | `@Component` / `@Bean` / `META-INF/services` | The SPI interface's own name | Implements a framework extension point (`Converter`, `ErrorDecoder`, `FunctionContributor`, `HandlerInterceptor`) — the interface dictates the suffix |
 | Pure function (no Spring) | (none) | — | A top-level or extension function in a `util/` package, or a stateless `object` there when its functions belong together (`*EmailBuilder`) |
 
-A Strategy, Resolver or Mapper that holds domain logic is still a collaborator a Service injects, so it keeps `@Component` and its role suffix. In a module with no transactions (no `@Transactional` and no JPA) the transaction-boundary test cannot discriminate: judge by role, and treat the bean a controller enters through as the use-case entry point. A pure media-library wrapper (ffmpeg, `ImageIO`) stays `@Component` however much domain vocabulary its method names carry.
+A Strategy, Resolver or Mapper that holds domain logic is still a collaborator a Service injects, so it keeps `@Component` and its role suffix. A pure media-library wrapper (ffmpeg, `ImageIO`) stays `@Component` however much domain vocabulary its method names carry.
 
 **SVC-35** — Drop the suffix and read what is left (the bean-level case of [KTS-14](../../kotlin-conventions/references/style.md#6-filler-suffixes-and-dto-casing)). If the bare noun already names the bean, the suffix was filler: ❌ `OrderCacheTemplate` → ✅ `OrderCache`; likewise `InvoiceGenerator`, `ImageResizer`. Keep `*Template`/`*Executor` only when the bare noun would name **the mechanism instead of the component that drives it** (`AdvisoryLock` reads as the lock itself, not the bean that acquires it), would **collide with a stdlib type** (`Sequence`), or would **carry no meaning alone** (`AtomicRedis`).
 
@@ -411,16 +414,21 @@ Example: [SVC-34 · SVC-35](examples/service.md#svc-34--svc-35--service-vs-compo
 
 ## 11. Spring events
 
-An in-process event carries a state change from one domain to the domains it affects ([SVC-20](#6-cross-domain-access) row 3). Event class names follow [SVC-43](#13-transport-dto-suffix) (`*Event` in-process, `*Message` over a broker).
+An in-process event carries a state change from one domain to the domains it affects ([SVC-20](#6-cross-domain-access)). Event class names follow [SVC-43](#13-transport-dto-suffix) (`*Event` in-process, `*Message` over a broker).
 
 **SVC-36** — Choose the listener by atomicity:
 
 | The affected domain's work | Listener | Runs | When it fails |
 |---|---|---|---|
-| Must commit and roll back with the publisher | Synchronous `@EventListener` | At `publishEvent`, inside the publisher's transaction | The publisher rolls back too |
-| May run once the publisher's write is durable | `@TransactionalEventListener(phase = AFTER_COMMIT)` | After the publisher commits | The publisher stays committed; only this effect is lost |
+| May run once the publisher's write is durable (SVC-20 row 4) | `@TransactionalEventListener(phase = AFTER_COMMIT)`, with `@Async` when it writes to the DB | After the publisher commits | The publisher stays committed; only this effect is lost |
+| Must commit and roll back with the publisher, and a direct call would close a bean cycle (SVC-20 row 3) | Synchronous `@EventListener` | At `publishEvent`, inside the publisher's transaction | The publisher rolls back too |
+| Must stay even when the publisher rolls back (a failed sign-in attempt) | Synchronous `@EventListener` that wraps its Service call in `inNewTx` ([TX-10](transactions.md#3-external-calls-and-compensation)) | At `publishEvent`, in a transaction of its own | The exception reaches the publisher |
 
-An `AFTER_COMMIT` listener is only for an effect the publisher can do without when it fails — one that can be retried or reconciled later (a notification, a cache eviction, a message publish). Its DB writes run in `transactionRunner.inNewTx { }`: a `REQUIRED` boundary opened there joins the committed transaction and never commits ([TX-10](transactions.md#3-external-calls-and-compensation)). Its external calls follow the `AFTER_COMMIT` exception of [TX-5](transactions.md#3-external-calls-and-compensation): only a short call with a configured client timeout runs inline; a slow or unbounded one goes to a Spring-managed executor.
+An `AFTER_COMMIT` listener is only for an effect the publisher can do without when it fails — one that can be retried or reconciled later (a notification, a cache eviction, a message publish).
+
+**Its DB write leaves the committing thread.** The listener method carries `@Async` and calls its Service, whose own transaction commits on the application's executor ([ARC-6](architecture.md#5-threads-retries-and-lifecycle)). In the committing thread the write would be dropped without an error, or inside `inNewTx` hold a second pooled connection ([TX-10](transactions.md#3-external-calls-and-compensation)). A task the full executor rejects is logged and loses only this effect.
+
+Its external calls follow the `AFTER_COMMIT` exception of [TX-5](transactions.md#3-external-calls-and-compensation).
 
 **SVC-37** — The publishing domain owns the event class in its `<domain>/event/` package, named as a fact that already happened ([SVC-44](#13-transport-dto-suffix): ✅ `GroupCreatedEvent` ❌ `CreateBoardEvent`). The affected domain owns the listener in its own `<domain>/event/` package: a `@Component` `*Listener` ([SVC-34](#10-service-vs-component)) that turns the event into a Command and delegates to its own domain's Service, with no business logic of its own — the same thin shape as [CTL-28](controller.md#10-non-http-inbound-adapters). The dependency points one way, from the listener's domain to the event class; the publisher never learns who listens.
 
