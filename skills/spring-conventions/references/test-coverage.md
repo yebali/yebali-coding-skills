@@ -8,7 +8,7 @@
 |---|---|---|---|
 | COV-1 |  | Test every parameter variation against a mocked Service, including missing primitives, and each structural failure once per kind. Check 403 for missing permissions, regular and admin response fields separately, each Service exception's status and the header and status cases for creating POSTs, versioned GETs and each PUT form | [§2](#2-controller-coverage) |
 | COV-2 |  | Typed parameter binding is asserted on the Command the mocked Service receives; 401 only for endpoints taking the principal or guarded by the authorization interceptor; a `Unit` endpoint asserts status and headers, never a body field | [§2](#2-controller-coverage) |
-| COV-3 |  | Every public Service method has a success test asserting its effect and one failure test per domain exception it throws; a row-scoped method has an out-of-scope case; a PUT covers a stale version and a repeated request | [§3](#3-service-coverage) |
+| COV-3 |  | Every public Service method has a success test asserting its effect and one failure test per domain exception it throws; a row-scoped method has an out-of-scope case; a PUT covers a repeated request, and a stale version when the entity carries `@Version` | [§3](#3-service-coverage) |
 | COV-4 |  | Private branches are reached through public inputs; an unreachable branch is deleted | [§3](#3-service-coverage) |
 | COV-5 |  | The listed areas have standalone tests | [§4](#4-areas-that-must-have-a-standalone-test) |
 | COV-6 |  | Test each Feign client's requests and error mapping against a stub HTTP server. Cover the production configuration selection when it determines observable behavior | [§4](#4-areas-that-must-have-a-standalone-test) |
@@ -67,7 +67,7 @@ A paginated endpoint also verifies that a sort key and the page size reach the C
 
 A success test asserts a business effect — a state transition, a side effect, a derived value or a persisted relation — re-read through the repository ([TST-22](testing.md#9-assertions)). For a pure-mapping create, whose only effect is storing the Command's fields, the effect is the stored row: one test that re-reads it, without a variation per field (COV-8). The controller test cannot stand in for it, because its Service is a mock.
 
-A PUT's Service method also covers: a version that differs from the entity's throws the domain's modified exception ([TX-18](transactions.md#4-lock-selection)); the same PUT applied twice changes the state once and publishes one event ([CTL-21](controller.md#8-restful-api-design)); a form-④ UPSERT creates on the first call and replaces on the second for one key.
+A PUT's Service method also covers: on a `@Version` entity, a version that differs from the stored one throws the domain's modified exception ([TX-18](transactions.md#4-lock-selection)); the same PUT applied twice changes the state once and publishes one event ([CTL-21](controller.md#8-restful-api-design)); a form-④ UPSERT creates on the first call and replaces on the second for one key.
 
 Internal Service-to-Service methods such as bare `getEntity()` / `listEntitiesBy…()` may be covered indirectly by the calling domain's test when a standalone test would verify the same branches.
 

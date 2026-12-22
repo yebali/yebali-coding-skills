@@ -72,7 +72,7 @@ Hibernate's `PostgreSQLDialect` emits `for no key update` for `PESSIMISTIC_WRITE
 
 ### TX-17 Lost updates
 
-Dirty checking writes back whatever the transaction read, so two concurrent edits silently keep the later one. `@Version` turns the loss into a visible 409, and an atomic UPDATE removes the read from the counter path entirely; neither holds a lock across the request.
+Dirty checking writes back whatever the transaction read, so two concurrent changes to a counter silently keep the later one. An atomic UPDATE removes the read from the counter path entirely, without holding a lock across the request. A precondition checked in an earlier transaction can change before the write, so only a check in the write itself, or under its lock, protects it.
 
 ### TX-18 Stale writes
 
