@@ -56,7 +56,10 @@ class Validation(unittest.TestCase):
         new = {path: old[path] + '\n| ABC-2 |'}
         self.assertEqual(minimum('v1.2.3', old, old), (1, 2, 4))
         self.assertEqual(minimum('v1.2.3', old, new), (1, 3, 0))
-        self.assertEqual(minimum('v1.2.3', new, old), (2, 0, 0))
+        self.assertEqual(minimum('v1.2.3', new, old), (1, 3, 0))
+        skill = {**old, 'skills/example-conventions/SKILL.md': ''}
+        self.assertEqual(minimum('v1.2.3', old, skill), (1, 3, 0))
+        self.assertEqual(minimum('v1.2.3', skill, old), (2, 0, 0))
 
     def test_patch_exception_is_limited_to_one_release_and_one_rule(self):
         path = 'skills/spring-conventions/references/persistence.md'
@@ -68,7 +71,7 @@ class Validation(unittest.TestCase):
         self.assertEqual(minimum('v1.0.2', before, after), (1, 1, 0))
         self.assertEqual(minimum('v1.0.1', before, other_rule), (1, 1, 0))
         self.assertEqual(minimum('v1.0.1', before, other_skill), (1, 1, 0))
-        self.assertEqual(minimum('v1.0.1', before, {path: after[path].replace('| PER-45 |', '')}), (2, 0, 0))
+        self.assertEqual(minimum('v1.0.1', before, {path: after[path].replace('| PER-45 |', '')}), (1, 1, 0))
 
     def test_first_failed_suite_fails_job(self):
         with tempfile.TemporaryDirectory() as root:

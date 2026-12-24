@@ -162,13 +162,13 @@ def minimum(tag, before, after):
     major, minor, patch = map(int, VERSION.fullmatch(tag).groups())
     a, b, _ = catalog(before)
     x, y, _ = catalog(after)
-    if a - x or b.keys() - y.keys():
+    if a - x:
         return major + 1, 0, 0
-    added = y.keys() - b.keys()
+    changed = b.keys() ^ y.keys()
     # The approved patch exception covers only the PER-46 addition to v1.0.1.
-    if tag == 'v1.0.1' and a == x and added == {'PER-46'}:
+    if tag == 'v1.0.1' and a == x and changed == {'PER-46'}:
         return 1, 0, 2
-    if x - a or added:
+    if x - a or changed:
         return major, minor + 1, 0
     return major, minor, patch + 1
 

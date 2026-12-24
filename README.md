@@ -85,7 +85,7 @@ npx skills add yebali/yebali-coding-skills -l               # list the skills wi
 - Update with `npx skills update -g`, or run the install command again. A pinned install is moved by installing another tag.
 - A skill this repository has removed or renamed stays installed until it is removed: `npx skills remove <name> -g -y`.
 
-Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill or a rule ID is renamed or removed, the minor when a skill or a rule is added, the patch for every other change.
+Versions are git tags `v<major>.<minor>.<patch>` on `main` ([releases](https://github.com/yebali/yebali-coding-skills/tags)). The major number rises when a skill is renamed or removed, the minor when a skill is added or a rule ID is added, renamed or removed, the patch for every other change.
 
 For Go code, also install the community-standard skills `go-conventions` builds on — every `cxuu/golang-skills` skill except `go-functional-options`, which `GO-6` replaces. `go-conventions` prints this command when they are missing and never installs them itself.
 
