@@ -100,7 +100,7 @@ Only sets a value, and repeating it changes nothing more → a state. Has a reco
 
 A `GET` changes no business data: a prefetch, a retry or a crawler may call it at any time. Access logs and last-seen times are not business data.
 
-The shape of a paged list and of an error is decided once per project, before the API is opened, and written in the project's documents. An endpoint never brings its own.
+The shape of a paged list and of an error is decided once per project, before the API is opened, and written in the project's documents. An endpoint never brings its own. A shape already in use stays as it is: making two shapes look alike is not a reason to rename a field that every list carries.
 
 **API-7** — The path, request and response of an endpoint carry only resources its own deployable owns. Another deployable's data is served by that deployable's API, and the client calls it directly: an account's sign-in history lives in the account service, not on the order service's member endpoint. When a decision depends on another deployable's data, read it as a check that rejects; never pass that data on through your own endpoint.
 

@@ -18,7 +18,7 @@
 | CTL-10 |  | `@Operation(summary = …)` on every endpoint of an OpenAPI document that someone outside the team reads, and on no other endpoint; never `@Tag` | [§4](#4-request-and-response-dtos) |
 | CTL-11 |  | The frontend derives only what needs no definition — presence, a whole-list count or sum, a structural position, display formatting; the server sends every other derived value a screen reads (a conditional count only when the screen does not need the selected elements), and each fact once | [§4](#4-request-and-response-dtos) |
 | CTL-12 |  | If the web frontend ships with the backend, a Response consumed only by it carries only the fields it reads; an unused field is removed directly and the frontend developers are told | [§4](#4-request-and-response-dtos) |
-| CTL-13 |  | Paged responses use `PaginationResponse.from`; other lists use a wrapper Response; never `Page<T>` or a raw list | [§5](#5-response-wrappers-and-json) |
+| CTL-13 |  | Paged responses use `PaginationResponse.from` and carry their rows in `content`; other lists use a wrapper Response; never `Page<T>` or a raw list | [§5](#5-response-wrappers-and-json) |
 | CTL-14 |  | Responses serialize null fields; no `@JsonInclude(NON_NULL)` | [§5](#5-response-wrappers-and-json) |
 | CTL-15 |  | A count response lists every enum value, zero counts included | [§5](#5-response-wrappers-and-json) |
 | CTL-16 |  | No Bean Validation; validation lives in `Command.init {}` and Service `check*` | [§6](#6-validation) |
@@ -251,7 +251,9 @@ Before and after: [examples](examples/controller.md#ctl-11--ctl-12--response-fie
 | `PaginationResponse<T>` | shared module | mirrors Spring's `Page`: `content`, `totalElements`, `totalPages`, `number`, `size`, `numberOfElements`, `first`, `last`, `empty` (no `sort`) | paged endpoints, through `PaginationResponse.from(page, ...)` |
 | `ErrorResponse` | shared module | `type` (error code), `status`, `message`, `detail`, `url`, `timestamp` (`Instant`, serialized in UTC with `Z`) | produced by the global `@RestControllerAdvice` only — a controller never returns it |
 
-The default shape of `PaginationResponse`; a project may already have its own equivalent — use that:
+The rows of a page are in `content`, the name Spring's `Page` gives them. Keep that name: do not rename it to `items`, `data` or `results`, not even to match a list of another kind, such as one read by cursor.
+
+The shape of `PaginationResponse`; a project whose clients already read another shape keeps that one:
 
 ```kotlin
 class PaginationResponse<T : Any>(

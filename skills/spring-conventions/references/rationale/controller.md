@@ -56,6 +56,8 @@ Each unused field ties a producer to an extra compatibility obligation. Confirm 
 
 A stable envelope allows metadata to evolve without exposing the persistence library's pagination format to clients.
 
+`content` is the name every reader of a Spring API already knows. Renaming it changes every paged screen and tells the caller nothing new.
+
 ### CTL-14 Null fields in responses
 
 Serializing nulls is the Jackson default and keeps every response's shape fixed in the OpenAPI schema; otherwise the same optional field is absent in one endpoint and `null` in another.
