@@ -29,7 +29,7 @@ Convention skills hold rules and are named for what they cover. They apply while
 
 | Skill | Layer | Use it to |
 |---|---|---|
-| `common-conventions` | common | Write project docs an AI agent can search and trust (`DOC`) and choose the cases a test needs (`TD`). Holds `scripts/changed-files.sh`, which lists a branch's changed files. |
+| `common-conventions` | common | Write project docs an AI agent can search and trust (`DOC`), choose the cases a test needs (`TD`) and design HTTP APIs for the people who call them (`API`). Holds `scripts/changed-files.sh`, which lists a branch's changed files. |
 | `kotlin-conventions` | language | Write, review, refactor or test Kotlin code: syntax and naming, comments, the shape of functions and classes, time, logging, failure handling, coroutines, and JUnit tests. Holds `scripts/kotlin-lint.sh`. |
 | `spring-conventions` | framework, on `kotlin-conventions` | Write, review, refactor or test Kotlin Spring Boot code: controllers, clients, services, transactions, JPA/QueryDSL persistence, configuration, and the tests each kind of class needs. Holds `scripts/spring-lint.sh`. |
 | `go-conventions` | language | Write, review or test Go code. Its rules build on the community-standard `cxuu/golang-skills`. Holds `scripts/go-lint.sh`. |
@@ -101,12 +101,13 @@ Rules live in the `references/` of each convention skill. A prefix names one fil
 |---|---|---|---|
 | `DOC` | `common-conventions` | `docs.md` | Structure of project docs |
 | `TD` | `common-conventions` | `test-design.md` | Choosing test cases |
+| `API` | `common-conventions` | `api-design.md` | Who may call an HTTP API, how many endpoints, paths and shapes, status codes, change |
 | `KTS` | `kotlin-conventions` | `style.md` | Syntax, imports, files, comments and KDoc, DTO names |
 | `KTD` | `kotlin-conventions` | `design.md` | Intermediates, parameters, method shape, standard library, abstractions |
 | `KTR` | `kotlin-conventions` | `runtime.md` | Time, logging, failure handling, coroutines, files |
 | `KTT` | `kotlin-conventions` | `testing.md` | Test structure, assertions, mocks, parameterization |
 | `ARC` | `spring-conventions` | `architecture.md` | Layout, dependency injection, plain option, threads and lifecycle |
-| `CTL` | `spring-conventions` | `controller.md` | Controllers, wire DTOs, REST design, inbound adapters |
+| `CTL` | `spring-conventions` | `controller.md` | Controllers, wire DTOs, status codes and PUT forms, inbound adapters |
 | `CLI` | `spring-conventions` | `client.md` | Outbound HTTP clients |
 | `SVC` | `spring-conventions` | `service.md` | Services, Command/Result, exceptions and error codes, cross-domain communication, events |
 | `TX` | `spring-conventions` | `transactions.md` | Transaction boundaries, external calls, locks |

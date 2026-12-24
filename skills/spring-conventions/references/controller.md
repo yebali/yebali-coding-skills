@@ -1,6 +1,6 @@
 # Controller Conventions
 
-**Owns:** HTTP and other inbound adapter boundaries, Request/Response mapping, REST API design, paging, Feign clients, and SSE contracts. **Read when:** editing a Controller, wire DTO, non-HTTP inbound adapter, Feign client, or SSE contract.
+**Owns:** HTTP and other inbound adapter boundaries, Request/Response mapping, the Spring form of the `API` rules, paging, Feign clients, and SSE contracts. **Read when:** editing a Controller, wire DTO, non-HTTP inbound adapter, Feign client, or SSE contract.
 
 ## 1. Hard Rules
 
@@ -15,7 +15,7 @@
 | CTL-7 |  | A self-referential DTO declares its array schema explicitly | [§4](#4-request-and-response-dtos) |
 | CTL-8 |  | Every Response has `from(result…)` (one Result per composed domain) and every Request has `toCommand(…)`; the controller never maps fields | [§4](#4-request-and-response-dtos) |
 | CTL-9 |  | Every wire property and query/path parameter carries an English OpenAPI `description` | [§4](#4-request-and-response-dtos) |
-| CTL-10 |  | No `@Operation` or `@Tag` | [§4](#4-request-and-response-dtos) |
+| CTL-10 |  | `@Operation(summary = …)` on every endpoint of an OpenAPI document that someone outside the team reads, and on no other endpoint; never `@Tag` | [§4](#4-request-and-response-dtos) |
 | CTL-11 |  | The frontend derives only what needs no definition — presence, a whole-list count or sum, a structural position, display formatting; the server sends every other derived value a screen reads (a conditional count only when the screen does not need the selected elements), and each fact once | [§4](#4-request-and-response-dtos) |
 | CTL-12 |  | If the web frontend ships with the backend, a Response consumed only by it carries only the fields it reads; an unused field is removed directly and the frontend developers are told | [§4](#4-request-and-response-dtos) |
 | CTL-13 |  | Paged responses use `PaginationResponse.from`; other lists use a wrapper Response; never `Page<T>` or a raw list | [§5](#5-response-wrappers-and-json) |
@@ -24,15 +24,11 @@
 | CTL-16 |  | No Bean Validation; validation lives in `Command.init {}` and Service `check*` | [§6](#6-validation) |
 | CTL-17 |  | A size or count limit is enforced by the service the bytes or the body pass through | [§6](#6-validation) |
 | CTL-18 |  | Controllers in `controller/`, Request/Response in `controller/rest/`, no subfolders | [§7](#7-file-layout) |
-| CTL-19 |  | URLs name plural resources, `/{id}` for one item, nesting at most two levels, no verb in a path segment (listed exceptions); a state is set by `PUT` on a noun state sub-resource, an event or one-shot command is a `POST` to a noun collection | [§8](#8-restful-api-design) |
-| CTL-20 |  | A creating POST returns 201 with a host-less `Location` through `ResponseEntity.created`; a creating PUT returns 201; any other PUT and a DELETE return 204; `@ResponseStatus` only `NO_CONTENT`; no `ETag` on a PUT response | [§8](#8-restful-api-design) |
+| CTL-20 |  | The Spring form of API-13: a creating POST returns 201 with `Location` through `ResponseEntity.created`; an asynchronous start returns 202 through `ResponseEntity.accepted()`; a creating PUT returns 201; any other PUT and a DELETE return 204; `@ResponseStatus` only `NO_CONTENT`; no `ETag` on a PUT response | [§8](#8-restful-api-design) |
 | CTL-21 |  | No PATCH; a PUT makes its URI's state equal to a complete body in one of four forms, and a partial change targets a smaller URI; a DELETE takes no body | [§8](#8-restful-api-design) |
-| CTL-22 |  | Model domain resources independently of screens. Separate administrator-only APIs under `/api/v1/admin` with their own permission checks, controllers and DTOs | [§8](#8-restful-api-design) |
-| CTL-23 |  | Combine reads with the same permission and schema. Keep management-only fields, filters and sort keys on the admin API. Reserve `/search` for POST reads with a body | [§8](#8-restful-api-design) |
-| CTL-24 |  | An endpoint carries only resources its own deployable owns | [§8](#8-restful-api-design) |
-| CTL-25 |  | If every consumer of the API ships with it (the team's frontend, deployables of the same system), the API changes without a deprecation phase: its consumers are told or changed in the same change, and the side that receives a value accepts its new form before the other side sends it (a new clearable `PUT` field is set only once every client returns it) | [§8](#8-restful-api-design) |
+| CTL-22 |  | Administrator-only APIs sit under `/api/v1/admin` with their own permission checks, controllers and DTOs, and keep management-only fields, filters and sort keys; a regular endpoint returns the same fields to every caller | [§8](#8-restful-api-design) |
 | CTL-26 |  | A paged endpoint defaults to `@PageableDefault(size = 20)`; no per-controller page-size constants | [§9](#9-paging) |
-| CTL-27 |  | A collection that grows with use is paged, and `spring.data.web.pageable.max-page-size` caps the page size | [§9](#9-paging) |
+| CTL-27 |  | `spring.data.web.pageable.max-page-size` sets the largest page API-14 states | [§9](#9-paging) |
 | CTL-28 |  | Non-HTTP inbound adapters (scheduler, broker or event listener) live in their protocol directory, stay thin and compose like a controller | [§10](#10-non-http-inbound-adapters) |
 | CTL-29 |  | An SSE endpoint declares its `@ApiResponse` schema (`oneOf` for variants) | [§11](#11-sse-endpoints) |
 | CTL-30 |  | A controller method converts, delegates to the Service (to each domain's Service when composing, to the Facade for a flow with an outbound call) and converts back; only an UPSERT's HTTP status may branch on its creation outcome (listed exceptions) | [§12](#12-thin-controller) |
@@ -203,7 +199,12 @@ Imports are explicit ([KTS-1](../../kotlin-conventions/references/style.md#2-bas
 - `@RequestBody` param → no `@Parameter` (the body DTO's own fields carry the descriptions).
 - The authenticated-principal param (`authUser: AuthUser`) → no annotation — an OpenAPI customizer in the project's config hides it globally.
 
-**CTL-10** — No `@Operation(summary/description)` and no `@Tag`. OAS descriptions live at the property and parameter level only; an SSE endpoint's description is its `@ApiResponse.description` (§11).
+**CTL-10** — Who reads the document decides ([API-12](../../common-conventions/references/api-design.md#8-documentation)):
+
+- **Someone outside the team reads it** — every endpoint in it carries `@Operation(summary = "...")`, one English line in the words of the domain. springdoc takes the `operationId` from the method name and appends `_1` to the second method of the same name, so give the methods distinct names or set `operationId`. The authentication is one `@SecurityScheme` in the OpenAPI configuration, not an annotation per endpoint.
+- **Only the team reads it** — no `@Operation`. The path, the method name and the descriptions of properties and parameters say enough.
+
+`@Tag` is never used: springdoc groups the operations by controller. An SSE endpoint's description is its `@ApiResponse.description` (§11).
 
 **Special cases**:
 - Existing `@Schema(name = "X")` → merge into one `@Schema(name = "X", description = "Y")` (class level stays `@Schema`, property level `@field:Schema`) — never a second annotation. Inner-class schemas are named `<Enclosing><Simple>` by a springdoc `ModelConverter` the project registers once, so on an inner class the `name` has no effect.
@@ -213,7 +214,7 @@ Imports are explicit ([KTS-1](../../kotlin-conventions/references/style.md#2-bas
 
 **Scope**: the `controller/**/rest/` DTOs and controllers of every service whose API is rendered by Swagger. Not Feign `client/rest/` DTOs, not the shared `ErrorResponse` / `PaginationResponse` (a shared module does not guarantee the Swagger classpath), not a gateway without springdoc, and not internal endpoints — `springdoc.paths-to-exclude: /**/internal/**` keeps `/api/v1/internal/**` out of the document (pin it with a test).
 
-❌ restating the field name (`"id"`) · `@Parameter` on `@RequestBody` or the principal · a new `@Operation`.
+❌ restating the field name (`"id"`) · `@Parameter` on `@RequestBody` or the principal · an `@Operation` on an endpoint only the team reads.
 Body DTO, sealed interface and controller parameter examples: [examples](examples/controller.md#ctl-9--openapi-descriptions).
 
 ### 4.6 Response fields
@@ -326,39 +327,21 @@ Both live in the Service layer, so their conventions do too — the validation p
 
 ## 8. RESTful API design
 
-Resources (nouns) go in the URL, actions (verbs) in the HTTP method. Apply first to new and modified endpoints.
+Which endpoints exist, their paths and shapes, who owns them and how they change are the `API` rules of [api-design.md](../../common-conventions/references/api-design.md#1-hard-rules). This section holds what Spring adds.
 
-**CTL-19** — A URL names a plural resource; one item is `/{id}`; a hierarchical resource is a nested path of at most two levels.
-
-| Principle | ✅ | ❌ |
-|------|----|----|
-| Resource = plural noun (no verb in URL) | `/api/v1/orders` | `/api/v1/getOrder`, `/api/v1/order/create` |
-| Action = HTTP method | `POST /api/v1/orders` | `POST /api/v1/orders/create` |
-| Single item = `/{id}` | `GET /api/v1/orders/{id}` | `GET /api/v1/orders/get?id=...` |
-| Hierarchical resource = nested path (up to two levels) | `GET /api/v1/orders/{orderId}/items` | `GET /api/v1/order-items?orderId=...` (when ownership is clear) |
-
-A path segment is never a verb. A non-CRUD operation takes one of three noun shapes, and these endpoints are the last group in the controller (CTL-4):
-
-| Operation | Shape | ✅ |
-|---|---|---|
-| State setting | `PUT` on a noun state sub-resource, the target state in the body (CTL-21 form ③). The resource's single lifecycle status is `…/status`; an independent flag gets its own noun | `PUT /api/v1/orders/{id}/status` `{"status":"ON_HOLD"}`, `PUT /api/v1/members/{id}/activation` `{"active":false}`, `PUT /api/v1/articles/{id}/publication` `{"published":true}` |
-| Event or one-shot command | `POST` to a noun collection, when the operation is kept as its own record with data (reason, actor, amount) or triggers a one-shot effect (send mail, start a job, verify a code, resend, toggle, increment) | `POST /api/v1/payments/{id}/refunds`, `POST /api/v1/orders/{id}/cancellations` (a cancellation recorded with its reason), `POST /api/v1/email-verifications/{id}/verifications` |
-| Bulk change across many resources | noun `POST` | `POST /api/v1/files/moves` |
-
-Only sets a value, idempotent, side effects only on an actual change → `PUT` state; a recorded event or one-shot effect → `POST` event. A state `PUT` that requests the current state again succeeds as a no-op (204); a transition the current state forbids is 409. ❌ `PUT /api/v1/orders/{id}/hold`, `PUT /api/v1/orders/{id}/complete`.
-
-**CTL-20** — Status codes and headers:
+**CTL-20** — How a controller returns the status codes of [API-13](../../common-conventions/references/api-design.md#9-status-codes), and the headers that go with them:
 
 | Shape | Response |
 |---|---|
-| `POST` creating a resource that has its own `GET` URI (`create*`, `register*`, `add*`, `link*`, `issue*` of a stored session) | 201 through `ResponseEntity.created(location).body(response)`; `Location` is the new resource's absolute path without scheme or host — `/api/v1/orders/{id}` prefixed by the request's context path — because the service sits behind a gateway whose host it does not see. Never `@ResponseStatus(HttpStatus.CREATED)` |
-| `POST` whose result has no `GET` URI (search, verification, sign-in, callback, asynchronous start, bulk command) | 200 (no annotation), or 204 when nothing is returned |
+| `POST` creating a resource that has its own `GET` URI (`create*`, `register*`, `add*`, `link*`, `issue*` of a stored session) | 201 through `ResponseEntity.created(location).body(response)`; `Location` is the new resource's path without scheme or host, prefixed by the request's context path (`/api/v1/orders/{id}`). Never `@ResponseStatus(HttpStatus.CREATED)` |
+| Asynchronous start ([API-8](../../common-conventions/references/api-design.md#5-work-that-outlives-the-request)) | 202 through `ResponseEntity.accepted().location(statusLocation).body(response)`; when one request starts several, no `Location` and a body that lists each id. Never `@ResponseStatus(HttpStatus.ACCEPTED)` |
+| `POST` whose result has no `GET` URI (search, verification, sign-in, callback, bulk command) | 200 (no annotation), or 204 when nothing is returned |
 | `PUT` that creates its target (CTL-21 form ④) | 201 + representation; `Location` optional, because the target URI is the resource |
 | `PUT` replacing or setting an existing target; `DELETE` | 204 with no body (`@ResponseStatus(HttpStatus.NO_CONTENT)`); 200 + representation only when the client needs values the server computed |
 | any `GET` | 200 (no annotation) |
 | every successful `PUT` | no `ETag` (RFC 9110 §9.3.4: a validator only when the stored representation equals the request content) |
 
-Errors: 400 for a malformed body or a missing required field; 404 for a missing target (CTL-21 forms ①–③); 409 for a transition the current state forbids or another business conflict; 412 for an `If-Match` mismatch and 428 for a missing `If-Match` ([TX-18](transactions.md#4-lock-selection)).
+Errors come from the global `@RestControllerAdvice`, never from the controller. A missing target is 404 for the CTL-21 forms ①–③; an `If-Match` mismatch is 412 and a missing `If-Match` 428 ([TX-18](transactions.md#4-lock-selection)).
 
 An UPSERT (form ④) returns `ResponseEntity` from the controller: 201 with the representation on creation, 204 on replacement. The Service returns a Result with a domain outcome such as `created: Boolean`, never `HttpStatus` or `ResponseEntity`; the controller only selects the HTTP status and converts through `Response.from(result)` ([CTL-30](#12-thin-controller)).
 
@@ -380,49 +363,18 @@ The body is the complete representation of its URI's resource:
 - Server-managed fields (id, timestamps, a status another endpoint owns) and identifiers already in the path are not in the body.
 - A partial change targets a smaller URI (form ② or ④).
 
-Not a `PUT`: creation with a server-assigned id (`POST`), anything non-idempotent (toggle, increment, append), a one-shot effect, a bulk change across resources — each is a `POST` noun (CTL-19). Domain events and notifications fire only when a value actually changes. Worked forms: [examples](examples/controller.md#ctl-20--ctl-21--status-codes-and-put-forms).
+Not a `PUT`: creation with a server-assigned id (`POST`), anything non-idempotent (toggle, increment, append), a one-shot effect, a bulk change across resources — each is a `POST` noun ([API-6](../../common-conventions/references/api-design.md#4-paths-and-shapes)). Domain events and notifications fire only when a value actually changes. Worked forms: [examples](examples/controller.md#ctl-20--ctl-21--status-codes-and-put-forms).
 
 A `DELETE` never takes a request body — a deletion that needs one (a batch of ids, a reason) is a noun-ified `POST` (`POST /api/v1/files/deletions`, `POST /api/v1/orders/{orderId}/cancellations`), the same shape as `/files/copies` and `/files/moves`.
 
-**CTL-22** — Model resources in the domain that owns the data. A screen or widget alone never justifies a new endpoint. First check whether the existing resource, its filters, sorting and page size cover the use case (for example, `/orders` and `/orders/counts`). Related views such as counts by member, product or category share one resource when they require the same access.
+**CTL-22** — Route administrator-only operations under `/api/v1/admin`. Give them separate controllers and request and response DTOs. Enforce the required role or management permission on each operation. Regular and admin endpoints may share service logic and repository queries while preserving [the caller's row scope](service.md#4-validation).
 
-Route administrator-only operations under `/api/v1/admin`. Give them separate controllers and request and response DTOs. Enforce the required role or management permission on each operation. Regular and admin endpoints may share service logic and repository queries while preserving [the caller's row scope](service.md#4-validation).
-
-**CTL-23** — Group reads by resource and by the permission required to use them. Decide which fields and filters each caller may use before consolidating list or detail endpoints.
-
-- **Separate administrative reads.** When a management permission grants additional fields, filters or sort keys, expose them only on the admin endpoint (CTL-22). The regular endpoint returns the same set of fields even when an administrator calls it. Never switch it into management mode with a flag or add nullable management fields to its DTO.
-- **Combine ordinary variations.** Within the same permission and schema, keep one collection read and one detail read as needed. Use filters or response fields for resource types and lookup keys. Different screens, sort orders, page sizes or visible rows alone do not warrant separate routes.
+Which fields, filters and sort keys belong on the admin side is decided by [API-3](../../common-conventions/references/api-design.md#3-number-of-endpoints). The regular controller takes no management-mode flag, and its DTOs carry no nullable management field.
 
 | ✅ | ❌ |
 |----|----|
-| `GET /api/v1/payments/{id}` with an optional `card` block | `GET /api/v1/payments/{id}/card-result` |
-| one `GET /api/v1/members` with `memberIds` or `keyword` | a path per lookup key |
 | `GET /api/v1/admin/members?locked=true` for a restricted filter | `GET /api/v1/members?admin=true&locked=true` |
 | `GET /api/v1/admin/members/{id}` for the management field `lockReason` | `GET /api/v1/members/{id}` with `lockReason` set to `null` for regular callers |
-| `GET /api/v1/members/directory` with `memberIds` | `/members/directory/lookup` |
-| `GET /api/v1/orders?status=PAID` | `GET /api/v1/orders/search?status=...` |
-
-A new type adds an enum value, not an endpoint. A sub-resource read that only repeats what the parent's single read already returns is dropped (`GET /orders/{id}` carries `items[].shipments`, so there is no `GET /orders/{id}/shipments`). Filters, sort and paging are query parameters on the collection path; `/search` is reserved for `POST` reads whose filters need a body (nested arrays or maps, e.g. `POST /api/v1/admin/metrics/series/search` with `selectors[]`), and a `GET` read never ends in `/search`. The rule is about reads; a command or a state setting keeps its own endpoint (CTL-19).
-
-**CTL-24** — An endpoint's path, request and response carry only resources its own deployable owns ([SVC-19](service.md#6-cross-domain-access)). Another deployable's data is served by that deployable's own API, and the client calls it directly (an account's sign-in history lives in `account-service` as `GET /api/v1/accounts/{id}/sign-ins`, not on `app-service`'s user endpoint). When a decision depends on another deployable's data, read it through the HTTP client as a guard that rejects (`account-service` refuses to delete an account while `app-service` reports groups the user still owns). Side work the change triggers in another deployable — e.g. handing over the groups a deleted user owned — travels as a broker message that deployable consumes. Never move the other deployable's data through your own endpoint.
-
-**Paths CTL-19 and CTL-23 shape differently:**
-
-- **Authentication session verbs** — `/auth/sign-in`, `/auth/sign-out`, `/auth/refresh-token`: login and logout are verbs in every client, and gateways and frontends depend on the paths.
-- **Operational commands** — a one-shot maintenance action such as a reset or a re-index (`/admin/search-index/rebuild`) is not an idempotent resource.
-- **POST reads** — `search`, `state-counts` and batch reads take a body (CTL-23).
-- **Internal snapshot reads for non-user callers** — a fixed, parameterless `GET /api/v1/internal/.../latest` polled by a machine caller may sit beside the admin `POST …/search`: the machine caller needs a snapshot, not the admin search body.
-- **Existence checks** — `GET /api/v1/members/exists?email=` answers whether an address is registered; it counts soft-deleted accounts, so it cannot be a filter of the member list (CTL-23).
-
-**CTL-25** — *If every consumer of the API ships with it — the team's own frontend and deployables of the same system.* The API evolves without a deprecation phase, on the same principle as CTL-12. The change names its consumers: the frontend developers are told what went and what replaces it, and a client in another deployable of the same system (a Feign client, CLI-1) is changed in the same change. The two sides are still released one after the other, so for a while an old side talks to a new one. One order is safe: **the side that receives a value accepts both its old and its new form, then the side that sends it changes, then the receiver drops the old form.**
-
-- **What a request carries, the provider receives.** It takes a new endpoint, field or enum value before a client uses it: it drops a field it does not know without an error, and what the user entered would be lost. A new required field stays optional until every client sends it. A field stops being required before a client stops sending it, and an endpoint or an enum value goes once no client uses it.
-- **What a response carries, the clients receive.** They handle a new enum value before the provider sends it: a client that switches exhaustively over the type breaks on a value it does not know. A new field needs no first step, because an old client ignores it. They stop reading a field before the provider drops it, and drop an enum value once the provider no longer sends it.
-- **A rename** is an addition and a removal: the provider carries both names in between. An enum value in a response cannot carry two names, so there the clients accept both.
-
-The order does not cover a clearable field added to an existing `PUT` body, because leaving it out is not an old form but a command to clear it (CTL-21): an old client clears the field on every save. The provider stores and returns the field first, then every client that sends this `PUT` returns the value it read, and only then may a client set it. A browser tab opened before the release still omits it, so a field whose loss matters gets its own URI (form ②) instead.
-
-`/api/v2` is for a resource whose shape or meaning changes as a whole, which a field-level change cannot express; its v1 endpoint is then removed the same way.
 
 ## 9. Paging
 
@@ -440,7 +392,7 @@ fun pageOrders(
         .let { PaginationResponse.from(it.page, OrderResponse::from) }
 ```
 
-**CTL-27** — A collection endpoint whose rows grow with use (orders, members, logs) is paged (CTL-13); the unpaged wrapper list is for a set bounded by its parent or by design — an order's items, the values of a code table. `application.yml` sets `spring.data.web.pageable.max-page-size` to the largest page the API serves (100 unless the project decides otherwise): Spring Data's own default is 2000, and it clamps a larger `?size=` to the cap instead of rejecting it, so the cap is the real worst case of every paged endpoint. The repository side is [PER-10](persistence.md#3-naming-and-query-objects).
+**CTL-27** — Which collections are paged is [API-14](../../common-conventions/references/api-design.md#10-lists); a paged one returns the shape of CTL-13. `application.yml` sets `spring.data.web.pageable.max-page-size` to the largest page the API serves (100 unless the project decides otherwise): Spring Data's own default is 2000, and it clamps a larger `?size=` to the cap instead of rejecting it, so the cap is the real worst case of every paged endpoint. The repository side is [PER-10](persistence.md#3-naming-and-query-objects).
 
 ## 10. Non-HTTP inbound adapters
 

@@ -14,6 +14,7 @@ The rules themselves are the Hard Rules tables of `design.md` and `testing.md`; 
 
 - **Every Hard Rules row** — formatting, `go vet`, `golangci-lint` and `govulncheck` hits come from the `go-lint.sh` run; no agent re-reports them. With the GO-8 linter set that run covers the forbidden dependencies of GO-2 and GOT-1, GO-5, the error comparisons of GOT-2 and GOT-4; a hit is fixed by editing the code, never by a `//nolint` without the reason GO-8 asks for. Every row of `design.md` is agent-judged. `fix` when the rule decides the exact change — a `context.Context` that is not the first parameter named `ctx` (GO-5), a comment in the wrong language or a doc comment that does not start with the declared name (GO-7). `ask` when the change needs a design choice — a package renamed or split (GO-1), a dependency dropped (GO-2), HTTP code moved out of a domain package (GO-3), an interface moved to its consumer (GO-4), a stored `ctx` or functional options turned into a `Config` (GO-5, GO-6).
 
+- **API rows** — only in a module that serves HTTP, on the routes and handlers in scope. An endpoint that existed before the change is reported, never edited. Every finding is `ask`, because it changes a contract: name the callers it affects and the release order of [API-11](../../common-conventions/references/api-design.md#7-changing-a-contract).
 - **GO-6** — Inspect function bodies and callers to identify constructors, including unexported helpers without a `New` prefix. Count individual parameters in grouped declarations (`key, name string` counts as two).
   - Compare callers before proposing a `Config`. Identify shared policies and defaults, inputs unique to one path, and fields the constructor can compute from other inputs. Check config literals for positional fields.
   - For a proposed method, identify which receiver fields change the result for the same explicit arguments. Merely forwarding an argument does not justify a receiver.
@@ -22,7 +23,7 @@ The rules themselves are the Hard Rules tables of `design.md` and `testing.md`; 
 
 ## Judgment queue
 
-These findings are `ask`, never `fix`: a restructure under GO-1 to GO-6 · a module whose `golangci-lint` configuration lacks a linter of `assets/golangci.yml` (GO-8, `all` mode) · a module whose test target does not run `-race -shuffle=on` (GOT-6, `all` mode) · any finding with no rule-backed change.
+These findings are `ask`, never `fix`: a restructure under GO-1 to GO-6 · a module whose `golangci-lint` configuration lacks a linter of `assets/golangci.yml` (GO-8, `all` mode) · a module whose test target does not run `-race -shuffle=on` (GOT-6, `all` mode) · any `API` finding · any finding with no rule-backed change.
 
 ## Tests — for `check-tests`
 

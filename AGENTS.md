@@ -6,7 +6,7 @@ Coding conventions and workflow commands as agent skills. This file describes th
 
 ```
 skills/
-  common-conventions/   SKILL.md, references/{docs,test-design,rationale}.md, scripts/changed-files.sh
+  common-conventions/   SKILL.md, references/{docs,test-design,api-design,rationale}.md, scripts/changed-files.sh
   kotlin-conventions/   SKILL.md, references/{style,design,runtime,testing,conventions-audit,rationale}.md, references/examples/, scripts/
   spring-conventions/   SKILL.md, references/{architecture,controller,client,service,transactions,persistence,configuration,testing,test-coverage,conventions-audit,structure-audit,rationale}.md, references/rationale/, references/examples/, scripts/
   go-conventions/       SKILL.md, references/{design,testing,conventions-audit}.md, assets/golangci.yml, scripts/

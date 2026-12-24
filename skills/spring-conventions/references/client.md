@@ -21,7 +21,7 @@
 
 A Feign client interface is an outbound port, so injecting another domain's `<domain>/client/*Client.kt` directly is allowed ([SVC-21](service.md#6-cross-domain-access) does not apply). It is injected by a Facade, a listener or a controller's gate call, never by a Service ([TX-5](transactions.md#3-external-calls-and-compensation)).
 
-A client that calls another deployable of the same system makes only calls the caller waits on — a read (`GET`, or a `POST …/search` read, [CTL-23](controller.md#8-restful-api-design)) or a command whose result the caller returns or whose failure must reach the caller. A state change the caller does not wait for travels over the message broker instead ([SVC-19](service.md#6-cross-domain-access)). A third-party API is outside this limit.
+A client that calls another deployable of the same system makes only calls the caller waits on — a read (`GET`, or a `POST …/search` read, [API-6](../../common-conventions/references/api-design.md#4-paths-and-shapes)) or a command whose result the caller returns or whose failure must reach the caller. A state change the caller does not wait for travels over the message broker instead ([SVC-19](service.md#6-cross-domain-access)). A third-party API is outside this limit.
 
 **CLI-2** — A Feign client's connect and read timeouts come from a properties class as `Duration`, never hard-coded. Each client's `config/<External>FeignConfig.kt` translates every failure into the calling domain's named exceptions, with two beans:
 

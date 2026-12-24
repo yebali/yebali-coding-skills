@@ -23,6 +23,7 @@ Then do the task with the `GO` rules alone. The user runs the command, not you: 
 |---|---|
 | any `*.go` | [design.md](references/design.md) — `GO` |
 | a `*_test.go`, or code that parses outside input or waits on time | [testing.md](references/testing.md) — `GOT`, with [TD-1](../common-conventions/references/test-design.md#2-choosing-cases) for which cases a test covers |
+| an HTTP route, or the request and response of a handler | [api-design.md](../common-conventions/references/api-design.md) — `API`; it applies to new and changed endpoints |
 
 ## Tests for the change
 
@@ -69,7 +70,7 @@ Run from the repository. Pass the same `--base REF` or `--all` to every invocati
 | Applies when | The repository holds a `go.mod` |
 | Builds on | `common-conventions` |
 | In-scope files | `bash <go-conventions>/scripts/go-lint.sh --list [--all or --base REF] [-z]` — `*.go` and `*_test.go` outside `build/`, `vendor/` and `testdata/`, without generated files |
-| Code rules | `references/design.md` |
+| Code rules | `references/design.md`; in a module that serves HTTP also `common-conventions` [api-design.md](../common-conventions/references/api-design.md) (`API`) |
 | Test rules | `references/testing.md`; case selection by `common-conventions` TD-1 |
 | Conventions audit | `references/conventions-audit.md` |
 | Structure audit | — |

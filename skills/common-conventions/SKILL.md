@@ -1,6 +1,6 @@
 ---
 name: common-conventions
-description: Use when writing or editing a project's markdown docs (README, AGENTS.md, CLAUDE.md, docs/) or when choosing the cases a test needs, in a project of any language. Holds the language-independent rules the language and framework convention skills build on — DOC rules for docs an AI agent can search and trust, TD rules for test-case design — and the script that lists a repository's changed files.
+description: Use when writing or editing a project's markdown docs (README, AGENTS.md, CLAUDE.md, docs/) when designing, changing, merging or opening an HTTP API (which endpoints exist, paths, status codes, error and list shapes, long-running jobs, compatibility, public API), or when choosing the cases a test needs, in a project of any language. Holds the language-independent rules the language and framework convention skills build on — DOC rules for docs an AI agent can search and trust, TD rules for test-case design, API rules for HTTP APIs — and the script that lists a repository's changed files.
 ---
 
 # common-conventions
@@ -13,9 +13,10 @@ The conventions that do not depend on a language or a framework. `kotlin-convent
 |---|---|
 | writing or editing a markdown doc of the project | [docs.md](references/docs.md) — `DOC` |
 | choosing which cases a test covers | [test-design.md](references/test-design.md) — `TD` |
+| adding, changing, merging or removing an HTTP endpoint, or opening an API to callers outside the team | [api-design.md](references/api-design.md) — `API` |
 | a rule seems wrong for the case at hand | [rationale.md](references/rationale.md) |
 
-How a test is written in a given language (names, assertions, fixtures) is that language's convention skill.
+How a test is written in a given language (names, assertions, fixtures) is that language's convention skill, and so is how an endpoint is written in a given framework (annotations, handlers, request and response types).
 
 ## Rule IDs
 
@@ -23,6 +24,7 @@ How a test is written in a given language (names, assertions, fixtures) is that 
 |---|---|---|
 | `DOC` | `references/docs.md` | Structure of project docs |
 | `TD` | `references/test-design.md` | Choosing test cases |
+| `API` | `references/api-design.md` | Designing an HTTP API for its callers |
 
 A prefix names one document. A project names its own rules with its own prefix.
 

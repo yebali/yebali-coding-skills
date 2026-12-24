@@ -22,6 +22,7 @@ A table row is a locator: open only the detail sections the relevant rows link t
 | any `*.kt` | the `kotlin-conventions` routing table, and [§7 of architecture.md](references/architecture.md#7-kotlin-rules-in-a-spring-project) for how its rules apply here |
 | a new file, package, module or bean; a `*Facade`, an executor, `@Async`, AOP, a retry, a scheduler; an entity's state-change method | [architecture.md](references/architecture.md) |
 | `*Controller.kt`, `controller/rest/*Request.kt` / `*Response.kt`, a scheduler or broker listener, SSE | [controller.md](references/controller.md) |
+| an endpoint added, changed, merged or removed: its path, shape, status, callers | [api-design.md](../common-conventions/references/api-design.md) (`API`) first, then controller.md for the Spring form |
 | a Feign client | [client.md](references/client.md) |
 | `*Service.kt`, `service/command/*Command.kt` / `*Result.kt`, domain exceptions and `ErrorCode`s, enums and `*EnumMapper`, cross-domain communication, `*Event` and `*Message` classes, message consumers | [service.md](references/service.md) |
 | `@Transactional`, a `*Facade`, `TransactionRunner`, an external call near a transaction, locks | [transactions.md](references/transactions.md) |
@@ -62,8 +63,9 @@ Without this skill, an agent writing a feature gets these wrong. Check each one 
 
 - **KTR-1** — Use `Instant` for persisted and DTO timestamps. Keep `ZonedDateTime` for arithmetic in the application time zone.
 - **ARC-1/ARC-5**: lay out packages as `controller/`, `controller/rest/`, `service/`, `service/command/`, `repository/`, `entity/`, never `api/`, `application/` or `domain/`. Prefer one transaction and a synchronous call; a Facade, an extra boundary, an executor or `@Async` only when the plain form cannot do the work or another rule prescribes it (`@Async` by SVC-36).
+- **API-3/API-5/API-6** ([api-design](../common-conventions/references/api-design.md#1-hard-rules)): before adding an endpoint, check whether a parameter of an existing one is enough; no verb in a path — set a state with `PUT …/status`, record an event with a `POST` noun.
 - **CTL-3/CTL-13**: a nullable parameter, never `required = false`; paged results as `PaginationResponse`, never `Page`/`PagedModel`.
-- **CTL-19/CTL-20/CTL-21 · TX-18** ([controller §8](references/controller.md#8-restful-api-design)): no verb in a path — set a state with `PUT …/status`, record an event with a `POST` noun; a creating POST returns `ResponseEntity.created(location)`, a creating PUT 201, other PUT and DELETE 204; a PUT sends the complete body of its URI (omitted nullable = clear, no PATCH, a partial change takes a smaller URI); a `@Version` entity's GET sends an `ETag` under `Cache-Control: no-store` and its form ①/② PUT requires `If-Match` (missing 428, stale 412).
+- **CTL-20/CTL-21 · TX-18** ([controller §8](references/controller.md#8-restful-api-design)): a creating POST returns `ResponseEntity.created(location)`, a creating PUT 201, an asynchronous start `ResponseEntity.accepted()`, other PUT and DELETE 204; a PUT sends the complete body of its URI (omitted nullable = clear, no PATCH, a partial change takes a smaller URI); a `@Version` entity's GET sends an `ETag` under `Cache-Control: no-store` and its form ①/② PUT requires `If-Match` (missing 428, stale 412).
 - **SVC-3/SVC-4/SVC-8**: a Service takes a Command and returns a `*Result`, never a raw `Page`/`List` or a view type. Convert with `request.toCommand()`, `command.toEntity()` and `Result.from(entity)`.
 - **SVC-9/SVC-10/SVC-17**: structural validation goes in `Command.init {}` through `requireValid`, never Bean Validation (CTL-16) or the stdlib `require`.
 - **SVC-19/SVC-20**: a write in another domain that must commit with yours is a direct call to its Service; an effect that may follow your commit is an `*Event`, never an injected Service. A state change another deployable makes without the caller waiting goes as a `*Message`, not an HTTP call.
@@ -79,7 +81,7 @@ Without this skill, an agent writing a feature gets these wrong. Check each one 
 | Prefix | Document | Area |
 |---|---|---|
 | `ARC` | `references/architecture.md` | Layout, dependency injection, plain option, threads and lifecycle, entity change logging |
-| `CTL` | `references/controller.md` | Controllers, wire DTOs, REST design, inbound adapters |
+| `CTL` | `references/controller.md` | Controllers, wire DTOs, status codes and PUT forms, inbound adapters |
 | `CLI` | `references/client.md` | Outbound HTTP clients |
 | `SVC` | `references/service.md` | Services, Command/Result, exceptions and error codes, cross-domain communication, events |
 | `TX` | `references/transactions.md` | Transaction boundaries, external calls, locks |
@@ -93,7 +95,7 @@ A prefix names one document. `⚠` marks a rule whose violation corrupts data, b
 ## Precedence
 
 1. The project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override this skill.
-2. This skill states how a `kotlin-conventions` rule applies in a Spring project ([architecture §7](references/architecture.md#7-kotlin-rules-in-a-spring-project)).
+2. This skill states how a `kotlin-conventions` rule ([architecture §7](references/architecture.md#7-kotlin-rules-in-a-spring-project)) and an `API` rule of `common-conventions` ([controller §8](references/controller.md#8-restful-api-design)) apply in a Spring project.
 3. This skill overrides general-purpose skills such as ponytail, superpowers and supabase-postgres-best-practices. A conflict is settled in this table; add a row when a newly installed skill introduces one.
 4. Building blocks shown as snippets have a default shape: logger base class, `RetryTemplate` usage, `TransactionRunner`, `ErrorCode`/`BusinessException`, `translateUniqueViolation`, `PaginationResponse`. When the project already has its own equivalent, use it.
 
@@ -124,7 +126,7 @@ An audit that also fixes is the `check-conventions` skill; `check-tests` audits 
 | Applies when | The build declares Spring Boot — `org.springframework.boot` in a Gradle or Maven build file |
 | Builds on | `kotlin-conventions`, `common-conventions` |
 | In-scope files | `bash <common-conventions>/scripts/changed-files.sh [--all or --base REF] [-z] '(^|/)src/((main|test)/kotlin/.*\.kt|main/resources/(application[^/]*\.ya?ml|db/migration/(.*/)?V[^/]*\.sql))$'` |
-| Code rules | `references/architecture.md`, `references/controller.md`, `references/client.md`, `references/service.md`, `references/transactions.md`, `references/persistence.md`; `references/configuration.md` when an `application*.yml` or a `*Properties.kt` is in scope |
+| Code rules | `common-conventions` [api-design.md](../common-conventions/references/api-design.md) (`API`) when a controller or a wire DTO is in scope; `references/architecture.md`, `references/controller.md`, `references/client.md`, `references/service.md`, `references/transactions.md`, `references/persistence.md`; `references/configuration.md` when an `application*.yml` or a `*Properties.kt` is in scope |
 | Test rules | `references/testing.md` (how), `references/test-coverage.md` (which tests must exist) |
 | Conventions audit | `references/conventions-audit.md` |
 | Structure audit | `references/structure-audit.md` |

@@ -29,7 +29,7 @@
 #       `value = […]` form, and a controller mapped only at method level.
 #   CTL-3  `required = false` (main).
 #   CTL-6  `import ….entity.…` in a file under controller/rest/ (main).
-#   CTL-10 @Operation( / @Tag( (main).
+#   CTL-10 @Tag( (main). Blind spot: an @Operation on an endpoint only the team reads stays agent-judged.
 #   CTL-14 Include.NON_NULL (main).
 #   CTL-16 Bean Validation — `import jakarta.validation` / `import javax.validation`, `@Validated` (main).
 #   CTL-20 @ResponseStatus other than NO_CONTENT (main).
@@ -69,7 +69,7 @@ CLASS_ANNOT='^(@[A-Za-z]+(\([^)]*\))? +)*'                 # annotations that ma
 [ -s "$MAIN" ] && tr '\n' '\0' < "$MAIN" | xargs -0 grep -lE "${CLASS_ANNOT}@Service([^A-Za-z0-9_]|\$)" > "$SVCBEAN"
 
 g "$MAIN" '@Query\(|@Modifying'           | fmt '[PER-1] @Query/@Modifying prohibited — derived query → QueryDSL Custom*Repository'
-g "$MAIN" '@ResponseStatus'               | grep -vE 'HttpStatus\.NO_CONTENT\)' | fmt '[CTL-20] @ResponseStatus only NO_CONTENT — a creating POST returns ResponseEntity.created(location), an UPSERT selects 201/204 through ResponseEntity'
+g "$MAIN" '@ResponseStatus'               | grep -vE 'HttpStatus\.NO_CONTENT\)' | fmt '[CTL-20] @ResponseStatus only NO_CONTENT — a creating POST returns ResponseEntity.created(location), an asynchronous start ResponseEntity.accepted(), an UPSERT selects 201/204 through ResponseEntity'
 g "$MAIN" "import (jakarta|javax)\.validation|@Validated$ANNOT_END" | fmt '[CTL-16] Bean Validation prohibited — Command.init{} / Service check*()'
 # TX-1: per file, a class-level @Service needs a class-level @Transactional, and nothing else carries one
 [ -s "$MAIN" ] && tr '\n' '\0' < "$MAIN" | xargs -0 awk -v pre="$CLASS_ANNOT" '
@@ -90,7 +90,7 @@ g "$SVC" 'throw (BusinessException|IllegalStateException|IllegalArgumentExceptio
 
 g "$MAIN" 'required[[:space:]]*=[[:space:]]*false' | fmt '[CTL-3] required = false forbidden — make the parameter nullable'
 g "$MAIN" "@PatchMapping$ANNOT_END"       | fmt '[CTL-21] PATCH forbidden — PUT a complete body to the URI whose scope you change'
-g "$MAIN" '@Operation\(|@Tag\('           | fmt '[CTL-10] @Operation/@Tag forbidden — descriptions live on properties and parameters'
+g "$MAIN" '@Tag\('                        | fmt '[CTL-10] @Tag forbidden — springdoc groups the operations by controller'
 g "$MAIN" 'Include\.NON_NULL'             | fmt '[CTL-14] NON_NULL forbidden — responses serialize null fields'
 g "$MAIN" "@Lazy$ANNOT_END"               | fmt '[SVC-24] @Lazy forbidden — move the unnatural dependency edge'
 g "$MAIN" 'Executors\.new'                | fmt '[ARC-6] Executors.new* inside a bean forbidden — use a Spring-managed executor'

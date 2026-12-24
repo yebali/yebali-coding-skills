@@ -87,6 +87,13 @@ def guidance(revision):
             return subprocess.check_output(['git', 'show', revision + ':' + path], text=True)
         return Path(path).read_text()
 
+    def details(path, *rules):  # the detail paragraphs of these rules; empty when the revision lacks the file or the rule
+        if revision and not subprocess.check_output(['git', 'ls-tree', revision, 'skills/' + path], text=True):
+            return ''
+        pattern = r'^\*\*(?:' + '|'.join(rules) + r')\*\* .*?(?=^\*\*[A-Z]+-\d+\*\* |^## |\Z)'
+        return '\n'.join(re.findall(pattern, read(path), re.M | re.S))
+
+    common = 'common-conventions/references/'
     spring = 'spring-conventions/references/'
     kotlin = 'kotlin-conventions/references/'
     snippets = [
@@ -96,7 +103,8 @@ def guidance(revision):
         read('common-conventions/SKILL.md').split('## Changed files')[1].split('## ')[0],
         read(kotlin + 'design.md'),
         read(kotlin + 'conventions-audit.md'),
-        read(spring + 'controller.md').split('**CTL-22**')[1].split('**CTL-24**')[0],
+        details(common + 'api-design.md', 'API-3', 'API-4'),
+        details(spring + 'controller.md', 'CTL-22', 'CTL-23'),  # CTL-23 up to v1.2.3, API-3 after it
         read(spring + 'persistence.md').split('**PER-19**')[1].split('**PER-20**')[0],
     ]
     for filename, pattern in [('service.md', 'SVC-39'), ('configuration.md', 'CFG-11'),

@@ -116,7 +116,7 @@ fun getOrder(
     @PathVariable orderId: UUID,
     authUser: AuthUser,
 ): GetOrderResponse = ...
-// ❌ restating the field name ("id"); @Parameter on @RequestBody or the principal; a new @Operation
+// ❌ restating the field name ("id"); @Parameter on @RequestBody or the principal; an @Operation on an endpoint only the team reads
 ```
 
 ## CTL-11 · CTL-12 — Response fields
@@ -194,6 +194,19 @@ fun createOrder(
     orderService.createOrder(request.toCommand(authUser.id)).let { result ->
         ResponseEntity.created(URI.create("${httpRequest.contextPath}/api/v1/orders/${result.id}"))
             .body(CreateOrderResponse.from(result))
+    }
+
+// ✅ asynchronous start: 202 with the address that answers with the status and the result (API-8)
+@PostMapping("/exports")
+fun startOrderExport(
+    @RequestBody request: StartOrderExportRequest,
+    authUser: AuthUser,
+    httpRequest: HttpServletRequest,
+): ResponseEntity<StartOrderExportResponse> =
+    orderExportService.startOrderExport(request.toCommand(authUser.id)).let { result ->
+        ResponseEntity.accepted()
+            .location(URI.create("${httpRequest.contextPath}/api/v1/orders/exports/${result.id}"))
+            .body(StartOrderExportResponse.from(result))
     }
 
 // ✅ form ①: the complete body; If-Match becomes the Command's version (TX-18); 204 without ETag

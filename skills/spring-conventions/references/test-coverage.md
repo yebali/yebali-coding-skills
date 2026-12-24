@@ -31,7 +31,7 @@ How a test is written (support class, `@Nested`, helpers, assertions) is [testin
 | Required value missing (raw JSON body, [TST-20](testing.md#8-controller-tests)) | 400 + ErrorCode in `$.type` (`CommonErrorCode.MISSING_REQUIRED_FIELD`); the Service is not called |
 | Format mismatch or a failed structural check — one representative input per failure kind (a UUID as an arbitrary string, an over-length value) | 400 + `$.type` (`CommonErrorCode.INVALID_PARAMETER`, [SVC-17](service.md#5-exceptions-and-failure-forms)); the Service is not called; the input matrix is COV-5's |
 | *If the endpoint is permission-gated:* missing endpoint permission (principal without the permission) | 403 + `$.type` (with the authorization interceptor in the slice, COV-2) |
-| Regular and admin reads of the same resource ([CTL-22, CTL-23](controller.md#8-restful-api-design)) | Assert that management-only keys are absent from the regular JSON even for an administrator. Check any privileged fields and filter binding on the admin endpoint. Use a caller with only regular read access for its 403 case. |
+| Regular and admin reads of the same resource ([CTL-22](controller.md#8-restful-api-design)) | Assert that management-only keys are absent from the regular JSON even for an administrator. Check any privileged fields and filter binding on the admin endpoint. Use a caller with only regular read access for its 403 case. |
 
 An endpoint whose shape fixes a header or a PUT form adds these cases ([CTL-20, CTL-21](controller.md#8-restful-api-design), [TX-18](transactions.md#4-lock-selection)):
 

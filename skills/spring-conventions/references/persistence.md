@@ -136,7 +136,7 @@ Example: [PER-6](examples/persistence.md#per-6--query-skeleton-stays-inline).
 
 ✅ `orderRepository.findByIdOrNull(id) ?: throw OrderNotFoundException(id)` — ❌ `orderRepository.findById(id).orElseThrow { OrderNotFoundException(id) }` · `OrderItem(product = productRepository.getReferenceById(command.productId), …)`
 
-**PER-10** — No unbounded read. A no-argument `findAll()` (or `findAll(sort)`) loads a table whose size nobody controls, so it appears only on a table bounded by design — a fixed code table, the settings rows of one service — and in the classes of [service §6.2](service.md#62-repository-access-exceptions) (the full wipe and the seeders). A read over rows that accumulate takes a bounding condition (an owner, a parent id, a period) or a `Pageable`; a job that must visit every row walks it in id-ordered chunks, one transaction per chunk. The endpoint side is [CTL-27](controller.md#9-paging).
+**PER-10** — No unbounded read. A no-argument `findAll()` (or `findAll(sort)`) loads a table whose size nobody controls, so it appears only on a table bounded by design — a fixed code table, the settings rows of one service — and in the classes of [service §6.2](service.md#62-repository-access-exceptions) (the full wipe and the seeders). A read over rows that accumulate takes a bounding condition (an owner, a parent id, a period) or a `Pageable`; a job that must visit every row walks it in id-ordered chunks, one transaction per chunk. The endpoint side is [API-14](../../common-conventions/references/api-design.md#10-lists), with the cap of [CTL-27](controller.md#9-paging).
 
 ### 3.1 Multi-condition reads
 

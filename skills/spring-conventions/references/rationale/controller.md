@@ -38,7 +38,7 @@ A type alone cannot communicate units, accepted values or the consequence of omi
 
 ### CTL-10 Operation metadata
 
-Repeated operation labels drift as routes and method names evolve. A single naming convention keeps generated documentation consistent across controllers.
+Inside the team a summary repeats the path and the method name, and drifts as they evolve. A reader outside the team has no code to open, so there the summary carries what the code would have said. `@Tag` only renames the group springdoc already makes from the controller.
 
 ### CTL-11 Response fields
 
@@ -76,43 +76,25 @@ A count limit is a property of the request body, so the Command validates it. A 
 
 Keeping payloads near their controllers makes it possible to review the public schema separately from the endpoint orchestration.
 
-### CTL-19 Verbs belong to methods
+### CTL-20 Status codes in Spring
 
-The HTTP method already names the action, so a verb in the path says it twice, and a `PUT` on a verb path (`/hold`) has no representation to replace — nothing a `GET` returns and a repeated request reproduces. A noun state resource (`/status`, `/activation`) is addressable and idempotent: the body names the state, so a repeat is a no-op. A `POST` to a noun collection keeps the non-idempotent and one-shot effects out of `PUT`, whose repeats must stay safe.
-
-### CTL-20 Status codes and Location
-
-Without `Location`, a 201 identifies the request URI — the collection — as the created resource (RFC 9110 §15.3.2), so a creating `POST` names the new resource, and only `ResponseEntity` can set that header. The path carries no scheme or host because the service sits behind a gateway whose host it never sees; a host-less path resolves against whatever host the client called.
+Only `ResponseEntity` can set `Location`, so an endpoint that creates or starts something returns it instead of annotating a status. An annotation such as `@ResponseStatus(CREATED)` compiles without the header, and the missing address goes unnoticed. The context path comes from the request because the same service may be mounted under a different prefix in each environment.
 
 ### CTL-21 Complete PUT bodies
 
 A body that is always the complete representation of its URI gives `null` one meaning — clear — so no third state travels from JSON to the Service and PATCH is not needed. A partial change is expressed by a smaller URI whose complete representation is that part; RFC 9110 §9.3.4 names both options, a narrower resource or PATCH, and the rule takes the first.
 
-### CTL-22 Resource ownership
+### CTL-22 Administrator endpoints
 
-A widget can disappear while the underlying use case remains. A stable resource contract serves multiple screens. Dedicated admin controllers make privileged operations easy to find during review. The permission check enforces access even when a regular client calls the admin URL directly.
-
-### CTL-23 Read endpoints and permissions
-
-Separate paths for each lookup key duplicate the rules for the same read. A client searching by name should see the same eligible records as a client searching by ID. Filters let both searches share the query and visibility rules. Nested filters can require a body, so `POST …/search` keeps that read distinct from creation on the collection.
-
-A directory lookup and account administration may select the same records. A shared DTO advertises privileged fields to every client, and even a filter can reveal which accounts are locked. Separate schemas make each permission boundary visible in OpenAPI and keep the directory response stable when administrators gain a new field.
-
-### CTL-24 Service ownership of endpoints
-
-When an endpoint in one service takes or returns another service's data, the client cannot tell which service owns the API, and the owning service's rules have to be mirrored in the foreign DTOs. Keeping each contract inside one service means the owner alone decides. An internal call that carries another service's data is the same leak, only hidden from the API docs.
-
-### CTL-25 No deprecation phase
-
-When the frontend ships with the backend and the other clients are deployables of the same system, every consumer is known and can change in step. A deprecation phase would keep dead fields alive for consumers that do not exist; telling the frontend and changing the internal clients in the same change replaces it. Knowing every consumer does not release them at the same instant: between two deployments an old side talks to a new one, so each change has an order in which neither meets something it cannot handle.
+Dedicated admin controllers make privileged operations easy to find during review. The permission check enforces access even when a regular client calls the admin URL directly. A directory lookup and account administration may select the same records, but a shared DTO advertises privileged fields to every client. Separate DTOs keep the regular response stable when administrators gain a new field.
 
 ### CTL-26 Default page size
 
 A client that omits `size` should not need to know which endpoint it is calling to know how many rows it gets. Per-controller constants drift.
 
-### CTL-27 Bounded pages
+### CTL-27 The page cap in Spring
 
-A client-controlled limit alone leaves the largest query and response unbounded. A server cap keeps the maximum work predictable.
+Spring Data accepts a page of up to 2000 rows unless told otherwise, and it cuts a larger request down without an error. One property therefore decides the worst case of every paged endpoint, and leaving it unset is a decision nobody made.
 
 ### CTL-28 Inbound adapters
 
