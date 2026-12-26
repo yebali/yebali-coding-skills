@@ -9,7 +9,7 @@
 | PER-1 |  | No `@Query` or `@Modifying` on any repository method | [§2](#2-query-construction) |
 | PER-2 |  | No stereotype annotation on `Custom*RepositoryImpl` | [§2](#2-query-construction) |
 | PER-3 |  | No `@Transactional` on `Custom*RepositoryImpl`; at most one collection fetch join per query, none in a paged read | [§2](#2-query-construction) |
-| PER-4 |  | Load the full entity by default. A QueryDSL projection needs explicit instruction, evidence of an unused large column's read cost in a list or summary, a row count without a bound, or a value only the database computes | [§2](#2-query-construction) |
+| PER-4 |  | Load the full entity by default. A QueryDSL projection needs explicit instruction, evidence of an unused large column's read cost in a list or summary, a row count without a bound, a value only the database computes, or a single scalar as the whole answer | [§2](#2-query-construction) |
 | PER-5 |  | Derived query for a single-row read on one field, QueryDSL `Custom*Repository` for everything else, `@EntityGraph` only for the listed exception | [§2](#2-query-construction) |
 | PER-6 |  | Extract the `by()` predicate and call it inline; never extract the select–join–where–fetch skeleton | [§2](#2-query-construction) |
 | PER-7 |  | Use the Q-class default singleton; a self-join alias has a meaningful name | [§2](#2-query-construction) |
@@ -36,7 +36,7 @@
 | PER-28 |  | Keep entities simple: a value derivable from the entity's own properties is a computed `get()` property, never a stored field or column (listed exceptions) | [§6](#6-entity-mapping) |
 | PER-29 |  | A JPA `@Entity`, `@MappedSuperclass` or `@Embeddable` is a plain `class`, never a `data class`, and does not override `equals`/`hashCode`; `plugin.jpa` and all-open are configured (a `@RedisHash` entity is a `data class`: §10) | [§6](#6-entity-mapping) |
 | PER-30 |  | *If the project uses PostgreSQL JSONB:* a JSONB column carries both `@JdbcTypeCode(SqlTypes.JSON)` and `@Column(columnDefinition = "jsonb")` | [§7](#7-jsonb) |
-| PER-31 |  | *JSONB:* JSONB queries go through one shared JSONB query util; JSONB values compare and sort as text, and as numbers only for a field whose schema declares it numeric | [§7](#7-jsonb) |
+| PER-31 |  | *JSONB:* JSONB queries go through one shared JSONB query util; JSONB values compare and sort as text, and as numbers only when stored as a JSON number or declared numeric by a schema | [§7](#7-jsonb) |
 | PER-32 |  | *JSONB:* an insert-only entity with nested-collection JSONB is `@Immutable` | [§7](#7-jsonb) |
 | PER-33 |  | *JSONB:* external payload keys are normalized with `@JsonAlias`; raw payloads are never stored | [§7](#7-jsonb) |
 | PER-34 |  | *If the project uses pgvector:* embedding similarity goes through `cosineDistanceTo` / `minDistanceTo`; the vector dimension is never hard-coded | [§7](#7-jsonb) |
@@ -64,10 +64,11 @@ Rules other files own apply to repository and entity code as well: imports [KTS-
 
 **PER-3** — No `@Transactional` on a `Custom*RepositoryImpl` class or method; the calling Service owns the boundary ([TX-1](transactions.md#2-transaction-boundaries)). Load what one read needs with fetch joins, at most one collection fetch join per query; a second collection is loaded by a separate query or by batch fetching (`hibernate.default_batch_fetch_size`). Declaring one side a `Set` only hides `MultipleBagFetchException`: the query still returns the cartesian product (rows × |A| × |B|). An `@EntityGraph` is no way around it — Hibernate turns graph attributes into join fetches. A paged read never fetch-joins a collection: Hibernate warns HHH90003004 and pages in memory after loading every row. Page the ids first, then fetch the entities by those ids.
 
-**PER-4** — Load the full entity by default. Use a QueryDSL projection on explicit instruction, or for a list or summary that leaves a large column unused when measured transfer cost or a documented size bound justifies omitting it. Two more reads select columns, because no page of entities can answer them:
+**PER-4** — Load the full entity by default. Use a QueryDSL projection on explicit instruction, or for a list or summary that leaves a large column unused when measured transfer cost or a documented size bound justifies omitting it. Three more reads select columns, because their answer is not a page of entities:
 
 - **The rows have no bound** — a scan over every row of a condition that needs only ids, ordinals or a few small columns (numbering a result, filling a bitmap, a streaming export).
 - **The database computes the value** — an aggregate, a rank, a row position, or the exact sort values a cursor is built from. Recomputing a sort value in Kotlin can differ from the one the database ordered by. The page's entities are then read by the selected ids.
+- **The answer is one scalar** — the id or the code of any row that matches, read to decide what to do next.
 
 Keep the selection in the repository. For the large-column case, verify that the expensive column is absent from the executed select or measure the reduction in transferred data. Cover the same filter, ordering and paging behavior the read promises.
 
@@ -263,7 +264,7 @@ Example: [PER-27 · PER-28](examples/persistence.md#per-27--per-28--entity-layer
 
 **PER-30** — A JSONB column carries both `@JdbcTypeCode(SqlTypes.JSON)` and `@Column(columnDefinition = "jsonb")`. `@JdbcTypeCode` drives the JSON serialization, and with the PostgreSQL dialect it alone maps to `jsonb`; `columnDefinition = "jsonb"` makes the column type explicit for schema generation and validation and for readers.
 
-**PER-31** — JSONB queries go through one shared JSONB query util: a `.jsonbField(vararg keys)` extension extracts the value as text, then `.containsIgnoreCase()`, `.eq(...)`. A JSONB value compares and sorts as text. Only a field that a schema declares numeric compares as a number, through one shared numeric expression that tests the type before it casts, so one malformed value sorts as text instead of failing the query. A call site never casts by itself. Sorting goes through the shared `Sort` → `OrderSpecifier` transformer ([PER-15](#4-filters-and-ordering)); a property whose first segment is a JSONB map field (`metadata.priority`) orders by that key's text value, so undeclared numbers sort lexicographically (`"10"` before `"9"`). The sortable properties are limited by PER-16.
+**PER-31** — JSONB queries go through one shared JSONB query util: a `.jsonbField(vararg keys)` extension extracts the value as text, then `.containsIgnoreCase()`, `.eq(...)`. A JSONB value compares and sorts as text. A value compares as a number in two cases: it is stored as a JSON number, or a schema declares its field numeric and the text reads as one. Both go through one shared numeric expression that tests the value before it casts, so one malformed value sorts as text instead of failing the query. A call site never casts by itself. Sorting goes through the shared `Sort` → `OrderSpecifier` transformer ([PER-15](#4-filters-and-ordering)); a property whose first segment is a JSONB map field (`metadata.priority`) orders by that key's text value, so undeclared numbers sort lexicographically (`"10"` before `"9"`). The sortable properties are limited by PER-16.
 
 **PER-32** — An insert-only entity carrying a JSONB value with a nested collection (`snapshot = {"items": [{"sku": "A-1", "quantity": 2}]}`) is `@org.hibernate.annotations.Immutable`. Hibernate's JSON type does not deep-copy the snapshot, so such a value is judged dirty on every flush and each inserted row gets a redundant UPDATE; flat maps do not reproduce it.
 
