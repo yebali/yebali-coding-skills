@@ -12,8 +12,8 @@
 | CFG-4 |  | The JVM, Hibernate and Jackson time zones are pinned to the application time zone | [§2](#2-environment-values) |
 | CFG-5 |  | Every outbound client declares its connect and read timeouts as properties; none runs on a library default | [§2](#2-environment-values) |
 | CFG-6 |  | No `@ConfigurationProperties` field that no code reads | [§3](#3-properties-classes) |
-| CFG-7 |  | `@ConfigurationProperties` classes are registered on the application class | [§3](#3-properties-classes) |
-| CFG-8 |  | A properties class is a `data class` under `config/` | [§3](#3-properties-classes) |
+| CFG-7 |  | `@ConfigurationProperties` classes are registered on the application class; a shared module's are registered by the `@Configuration` that consumes them | [§3](#3-properties-classes) |
+| CFG-8 |  | A properties class is a `data class` under `config/`; in a shared module, beside the `@Configuration` that consumes it | [§3](#3-properties-classes) |
 | CFG-9 |  | A property's default lives in the yml only, never repeated as a Kotlin default | [§3](#3-properties-classes) |
 | CFG-10 |  | A list property is `List<String>`, never a comma-separated string | [§3](#3-properties-classes) |
 | CFG-11 |  | A duration property is `Duration` with `@DurationUnit`, keeping its name and env key | [§3](#3-properties-classes) |
@@ -45,7 +45,7 @@ data class AppProperties(val apiKey: String) {
 
 **CFG-6** — No `@ConfigurationProperties` field that no code reads. If the only reader of a value is an annotation placeholder, stop at the yml declaration.
 
-**CFG-7** — Every `@ConfigurationProperties` class is registered on the application class, in the `@EnableConfigurationProperties` list, never on a feature `@Configuration`.
+**CFG-7** — A service registers its own `@ConfigurationProperties` classes on the application class, never on a feature `@Configuration`: in the `@EnableConfigurationProperties` list, or through `@ConfigurationPropertiesScan` limited to the service's own packages. A shared module has no application class, so the `@Configuration` that consumes a properties class registers it, and the class exists only where that configuration is active. A service never scans a shared module's packages, which would register its conditional classes unconditionally.
 
 ```kotlin
 @SpringBootApplication
@@ -53,7 +53,7 @@ data class AppProperties(val apiKey: String) {
 class OrderApplication
 ```
 
-**CFG-8** — A properties class is a `data class` in a `config/` package. A `@Configuration` and the properties class it binds share one file ([architecture §7](architecture.md#7-kotlin-rules-in-a-spring-project)).
+**CFG-8** — A properties class is a `data class` in a `config/` package. In a shared module, whose packages are features, it sits in the feature package beside the `@Configuration` that consumes it. A `@Configuration` and the properties class it binds share one file ([architecture §7](architecture.md#7-kotlin-rules-in-a-spring-project)).
 
 **CFG-9** — A property's default lives in the yml placeholder only (`${ENV:default}`, CFG-2), never also as a Kotlin default value.
 

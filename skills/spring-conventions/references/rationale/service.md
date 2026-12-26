@@ -12,6 +12,8 @@ A predictable base name lets callers recognize equivalent lookups and makes a qu
 
 An HTTP response type in a service forces a broker or scheduler to depend on the web contract to reuse the same operation.
 
+A helper that runs inside its caller's transaction already has the row in the persistence context. An id in a Command would make it look the row up again, and under row-level access it would also have to prove access a second time.
+
 ### SVC-4 List result wrapper
 
 A consistent return shape, easy to extend with metadata, and a clear distinction between single- and multi-item reads.
@@ -29,6 +31,8 @@ A bare value loses the context that distinguishes similar fields. A named result
 Even when shapes are identical, a clear responsibility boundary outweighs the cost of duplicate declarations.
 
 Independent DTOs let endpoints evolve separately. A shared domain decision, such as eligibility to attach a file, still needs one owner so changes reach every caller. Each caller translates the outcome according to its own contract.
+
+The test is behavior, not shape. Copies of plain fields may drift apart without harm; copies of a check may not.
 
 ### SVC-7 Entity types do not cross layers
 
@@ -74,6 +78,8 @@ A domain-specific error gives callers a stable case to handle. Passing through a
 
 A named exception and an ErrorCode per length or range check produced dozens of classes no client ever branched on. One shared function and one shared code keep the check a single line; a failure a client must tell apart is by definition a business failure and keeps its own exception. The function is not the stdlib `require`, because answering `IllegalArgumentException` with a 400 would hide a library's or a bug's exception behind a client error.
 
+A protocol layer below HTTP has no response to put a code in. An `ErrorCode` there would reserve a number that no client can ever receive.
+
 ### SVC-18 Failure diagnostics
 
 Expected request failures can swamp the useful traces from server faults. Lazy message construction also avoids formatting discarded logs.
@@ -91,6 +97,8 @@ Expected request failures can swamp the useful traces from server faults. Lazy m
 A synchronous dependency belongs where its answer drives the current decision. An independent reaction can evolve with its consumer.
 
 A write that must commit with this one is part of the same change. Behind an event the publishing method shows no mandatory step, and a listener that is removed or conditionally disabled leaves incomplete data without an error. A direct call shows the step and fails loudly. The event form remains for a bean cycle, where the direct call cannot be wired.
+
+It also remains when several domains must each write for one change: direct calls would make the publisher depend on every one of them, and each new domain would edit the publisher.
 
 ### SVC-21 Repository boundaries
 
@@ -135,6 +143,8 @@ Reconnects, broker redelivery and sender-side retries can all deliver the same m
 ### SVC-31 Enum layer separation
 
 The split preserves entity encapsulation, lets the Service enum evolve independently, and makes the Service enum the public contract. An `else`-less `when` in the mapper (SVC-32) turns a new constant into a compile error at every crossing instead of a silent fallthrough.
+
+The vocabulary of an append-only record has nothing to evolve apart: a row keeps the word it was written with, and nothing branches on it. Layers would add mappers that translate each constant to itself.
 
 ### SVC-32 Enum translation
 

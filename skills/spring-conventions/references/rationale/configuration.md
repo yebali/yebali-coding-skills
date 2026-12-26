@@ -28,9 +28,13 @@ An unused field presents a control that operators can change without affecting t
 
 A properties type that is never registered may fail only when a consuming bean is created. Central registration makes the active set visible during startup review.
 
+A shared module's class belongs to an optional feature, so it is registered with that feature.
+
 ### CFG-8 Properties location
 
 Grouping bound settings separates deployment inputs from runtime state. A typed value object makes a complete configuration easy to construct in a binding test.
+
+A shared module is split by feature, and a common `config/` package there would separate each class from its only consumer.
 
 ### CFG-9 Default ownership
 

@@ -9,7 +9,7 @@
 | PER-1 |  | No `@Query` or `@Modifying` on any repository method | [§2](#2-query-construction) |
 | PER-2 |  | No stereotype annotation on `Custom*RepositoryImpl` | [§2](#2-query-construction) |
 | PER-3 |  | No `@Transactional` on `Custom*RepositoryImpl`; at most one collection fetch join per query, none in a paged read | [§2](#2-query-construction) |
-| PER-4 |  | Load the full entity by default. A QueryDSL projection needs explicit instruction or evidence of an unused large column's read cost in a list or summary | [§2](#2-query-construction) |
+| PER-4 |  | Load the full entity by default. A QueryDSL projection needs explicit instruction, evidence of an unused large column's read cost in a list or summary, a row count without a bound, or a value only the database computes | [§2](#2-query-construction) |
 | PER-5 |  | Derived query for a single-row read on one field, QueryDSL `Custom*Repository` for everything else, `@EntityGraph` only for the listed exception | [§2](#2-query-construction) |
 | PER-6 |  | Extract the `by()` predicate and call it inline; never extract the select–join–where–fetch skeleton | [§2](#2-query-construction) |
 | PER-7 |  | Use the Q-class default singleton; a self-join alias has a meaningful name | [§2](#2-query-construction) |
@@ -21,13 +21,13 @@
 | PER-13 |  | A paged read uses `PageableExecutionUtils.getPage` and `Page.empty`, never `PageImpl` | [§3](#3-naming-and-query-objects) |
 | PER-14 |  | A null query filter adds no condition. An applied restriction that expands to an empty list matches no rows | [§4](#4-filters-and-ordering) |
 | PER-15 |  | Every ordering ends with the entity id as a tie-breaker | [§4](#4-filters-and-ordering) |
-| PER-16 |  | A paged read sorts only by the properties its Query object allows; any other `sort` is a 400 | [§4](#4-filters-and-ordering) |
+| PER-16 |  | A paged read sorts only by the properties its Query object allows; any other `sort` is a 400. A cursor or position read takes its sort keys in the Query object instead of a `Pageable` | [§4](#4-filters-and-ordering) |
 | PER-17 |  | A time-range filter is half-open: `goe(from)` and `lt(to)`, never `between` or an end-of-day bound | [§4](#4-filters-and-ordering) |
 | PER-18 |  | Native SQL binds every value as a parameter and reads rows through `Tuple` aliases | [§5](#5-native-sql) |
-| PER-19 |  | Relational primary keys use `UUID` unless the project documents an exception. Enforce business uniqueness separately | [§6](#6-entity-mapping) |
+| PER-19 |  | Relational primary keys use `UUID`, except for the four cases the detail lists. Enforce business uniqueness separately | [§6](#6-entity-mapping) |
 | PER-20 |  | `@Column` only for what Hibernate cannot infer (listed exceptions) | [§6](#6-entity-mapping) |
 | PER-21 |  | A reference to an entity of the same domain is a `@ManyToOne(fetch = FetchType.LAZY)`, never a raw id field; a reference to another domain's entity is its id only | [§6](#6-entity-mapping) |
-| PER-22 |  | Enum columns are `@Enumerated(EnumType.STRING)` | [§6](#6-entity-mapping) |
+| PER-22 |  | Enum columns are `@Enumerated(EnumType.STRING)`; a column whose type or codes another owner fixes uses the mapping of that type | [§6](#6-entity-mapping) |
 | PER-23 |  | A JPA entity's state fields have a `protected set`; state changes through named transition methods (a `@RedisHash` entity: §10) | [§6](#6-entity-mapping) |
 | PER-24 |  | Transition methods are short verbs without the cause or the target state | [§6](#6-entity-mapping) |
 | PER-25 |  | `Persistable` only on entities saved in bulk with application-assigned ids | [§6](#6-entity-mapping) |
@@ -36,7 +36,7 @@
 | PER-28 |  | Keep entities simple: a value derivable from the entity's own properties is a computed `get()` property, never a stored field or column (listed exceptions) | [§6](#6-entity-mapping) |
 | PER-29 |  | A JPA `@Entity`, `@MappedSuperclass` or `@Embeddable` is a plain `class`, never a `data class`, and does not override `equals`/`hashCode`; `plugin.jpa` and all-open are configured (a `@RedisHash` entity is a `data class`: §10) | [§6](#6-entity-mapping) |
 | PER-30 |  | *If the project uses PostgreSQL JSONB:* a JSONB column carries both `@JdbcTypeCode(SqlTypes.JSON)` and `@Column(columnDefinition = "jsonb")` | [§7](#7-jsonb) |
-| PER-31 |  | *JSONB:* JSONB queries go through one shared JSONB query util; JSONB values compare and sort as text | [§7](#7-jsonb) |
+| PER-31 |  | *JSONB:* JSONB queries go through one shared JSONB query util; JSONB values compare and sort as text, and as numbers only for a field whose schema declares it numeric | [§7](#7-jsonb) |
 | PER-32 |  | *JSONB:* an insert-only entity with nested-collection JSONB is `@Immutable` | [§7](#7-jsonb) |
 | PER-33 |  | *JSONB:* external payload keys are normalized with `@JsonAlias`; raw payloads are never stored | [§7](#7-jsonb) |
 | PER-34 |  | *If the project uses pgvector:* embedding similarity goes through `cosineDistanceTo` / `minDistanceTo`; the vector dimension is never hard-coded | [§7](#7-jsonb) |
@@ -64,7 +64,12 @@ Rules other files own apply to repository and entity code as well: imports [KTS-
 
 **PER-3** — No `@Transactional` on a `Custom*RepositoryImpl` class or method; the calling Service owns the boundary ([TX-1](transactions.md#2-transaction-boundaries)). Load what one read needs with fetch joins, at most one collection fetch join per query; a second collection is loaded by a separate query or by batch fetching (`hibernate.default_batch_fetch_size`). Declaring one side a `Set` only hides `MultipleBagFetchException`: the query still returns the cartesian product (rows × |A| × |B|). An `@EntityGraph` is no way around it — Hibernate turns graph attributes into join fetches. A paged read never fetch-joins a collection: Hibernate warns HHH90003004 and pages in memory after loading every row. Page the ids first, then fetch the entities by those ids.
 
-**PER-4** — Load the full entity by default. Use a QueryDSL projection on explicit instruction, or for a list or summary that leaves a large column unused when measured transfer cost or a documented size bound justifies omitting it. Keep the selection in the repository. Verify that the expensive column is absent from the executed select or measure the reduction in transferred data. Cover the same filter, ordering and paging behavior the read promises.
+**PER-4** — Load the full entity by default. Use a QueryDSL projection on explicit instruction, or for a list or summary that leaves a large column unused when measured transfer cost or a documented size bound justifies omitting it. Two more reads select columns, because no page of entities can answer them:
+
+- **The rows have no bound** — a scan over every row of a condition that needs only ids, ordinals or a few small columns (numbering a result, filling a bitmap, a streaming export).
+- **The database computes the value** — an aggregate, a rank, a row position, or the exact sort values a cursor is built from. Recomputing a sort value in Kotlin can differ from the one the database ordered by. The page's entities are then read by the selected ids.
+
+Keep the selection in the repository. For the large-column case, verify that the expensive column is absent from the executed select or measure the reduction in transferred data. Cover the same filter, ordering and paging behavior the read promises.
 
 **Project-wide defaults** — `open-in-view: false` (lazy-loading discipline), a Hibernate batch size of 1000–2000 (`hibernate.jdbc.batch_size` for bulk writes, `hibernate.default_batch_fetch_size` for lazy-loading batches), `@EntityGraph`/fetch join for eager loading, and `@Transactional(readOnly = true)` on Service reads. Code works with them, not around them.
 
@@ -174,6 +179,8 @@ Interpret omitted and explicitly empty inputs according to the public API contra
 
 **PER-16** — The `Sort` of a paged read comes from the client's `?sort=`, and the shared `Sort` → `OrderSpecifier` transformer (PER-15) resolves any mapped path: an association path (an implicit join), an unindexed column of a large table, a field the client may not see, a JSONB key. Each `Page*Query` declares the properties it sorts by (`companion object { val SORTABLE = setOf("createdAt", "status") }`), the transformer receives that set, and a property outside it raises the domain's 400. PER-15's id tie-breaker is appended after the allowed properties.
 
+A read that continues from a cursor or answers a row's position takes no `Pageable`: it has no page number, and the whole order is part of its answer. Its Query object carries the sort keys, one resolver maps each allowed key to its expression, and any other key raises the same 400. When the allowed keys depend on the data (the columns a result really has), the resolver takes them from the read that lists those columns.
+
 **PER-17** — A time-range filter is half-open, `[from, to)`: the predicate is `goe(from)` and `lt(to)`, and the Query object's bounds mean exactly that (`startOrderedAt` inclusive, `endOrderedAt` exclusive). Never QueryDSL `between`, which includes both ends, and never an end bound built as the last instant of a day (`23:59:59`, `plusDays(1).minusNanos(1)`): `timestamptz` keeps microseconds, so the rows of that last fraction are dropped, and two adjacent `between` ranges count the row on their shared bound twice. A calendar-day range from the client becomes instants once, in the Command: `from.atStartOfDay(zone).toInstant()` up to `to.plusDays(1).atStartOfDay(zone).toInstant()` in the application time zone ([KTR-2](../../kotlin-conventions/references/runtime.md#2-time-and-durations)).
 
 ```kotlin
@@ -200,7 +207,16 @@ entityManager.createNativeQuery("SELECT p.id, p.stock FROM product p WHERE p.sku
 
 **PER-19** — Use a `UUID` primary key for every relational entity. Keep business identifiers separate and enforce their uniqueness in the database with a named unique constraint (PER-42) or a partial unique index for live rows (PER-36).
 
-A different key requires explicit project approval. Record shared exceptions in project conventions. For a single declaration, keep the approved exception in its source comment alone. Identify the key, its scope and the invariant it protects. If approval or scope is unclear, ask before accepting a new exception. Examples include a fixed external contract, an existing schema, measured performance requirements or a relationship identified by its members. A natural key or an unused UUID alone does not justify an exception. Agents must not introduce exceptions on their own. For an existing key, follow [PER-46](#11-migrations) before changing it.
+Another key is correct in four cases:
+
+| Case | Key |
+|---|---|
+| An external contract or a schema another program writes already fixes the id | The type that contract fixes |
+| The row is an entry of an append-only ledger whose id never leaves the service | A generated `Long` |
+| The row is a relationship that its members identify | The composite of the members' keys |
+| A measurement on this table shows that a `UUID` key misses a stated requirement | The key the measurement supports |
+
+The case is stated once: a comment on the declaration names the case and the invariant the key protects, or one project document does so for a whole schema. It covers only what it names, never a neighboring entity. A natural key or an unused UUID alone is none of these cases. When it is unclear whether a case holds, ask; an agent never decides on its own that one does. A Redis entry is not a relational row: its key is the value it is looked up by. For an existing key, follow [PER-46](#11-migrations) before changing it.
 
 **PER-20** — `@Column` is for what Hibernate cannot infer — nothing else.
 
@@ -223,7 +239,7 @@ Example: [PER-20](examples/persistence.md#per-20--entity-column-policy).
 
 **PER-21** — A reference to an entity of the same domain (the same `<domain>` package) is a `@ManyToOne(fetch = FetchType.LAZY)` (`OrderItem.order`, read through `item.order.id`), never a separate `orderId: UUID` field. `fetch = FetchType.LAZY` is always written: the JPA default for `@ManyToOne` is EAGER. A reference to an entity of another domain is its id only (`Order.memberId: UUID`, `OrderItem.productId: UUID`): an entity imports no other domain's entity, so loading one domain's row never reaches into another's, and the other domain's data comes from its Service ([SVC-21](service.md#6-cross-domain-access), [SVC-20](service.md#6-cross-domain-access)). A query that must filter or sort by another domain's column joins on the id (`.innerJoin(member).on(member.id.eq(order.memberId))`) and selects only its own entity. The id column still carries its foreign-key constraint and index in the migration (PER-43) — the domains of one deployable share one database. An id of a row another service owns is a plain `UUID` with no constraint.
 
-**PER-22** — An enum column is `@Enumerated(EnumType.STRING)`.
+**PER-22** — An enum column is `@Enumerated(EnumType.STRING)`. When the schema is not the service's own to choose and already fixes the stored form, the mapping follows it: `@JdbcTypeCode(SqlTypes.NAMED_ENUM)` for a PostgreSQL enum type, an `AttributeConverter` for a column of codes. A new column of the service's own schema is always a string.
 
 **PER-23** — A JPA entity's state fields are `var … protected set` and change only through named transition methods; no caller assigns them directly. A `@RedisHash` entity keeps its state in constructor `var`s instead ([PER-40](#10-redis-repositories)); its changes still go through named methods.
 
@@ -247,7 +263,7 @@ Example: [PER-27 · PER-28](examples/persistence.md#per-27--per-28--entity-layer
 
 **PER-30** — A JSONB column carries both `@JdbcTypeCode(SqlTypes.JSON)` and `@Column(columnDefinition = "jsonb")`. `@JdbcTypeCode` drives the JSON serialization, and with the PostgreSQL dialect it alone maps to `jsonb`; `columnDefinition = "jsonb"` makes the column type explicit for schema generation and validation and for readers.
 
-**PER-31** — JSONB queries go through one shared JSONB query util: a `.jsonbField(vararg keys)` extension extracts the value as text, then `.containsIgnoreCase()`, `.eq(...)`. There is no numeric cast — a JSONB value compares and sorts as text. Sorting goes through the shared `Sort` → `OrderSpecifier` transformer ([PER-15](#4-filters-and-ordering)); a property whose first segment is a JSONB map field (`metadata.priority`) orders by that key's text value, so numbers sort lexicographically (`"10"` before `"9"`). There is no per-field cast; the sortable properties are limited by PER-16.
+**PER-31** — JSONB queries go through one shared JSONB query util: a `.jsonbField(vararg keys)` extension extracts the value as text, then `.containsIgnoreCase()`, `.eq(...)`. A JSONB value compares and sorts as text. Only a field that a schema declares numeric compares as a number, through one shared numeric expression that tests the type before it casts, so one malformed value sorts as text instead of failing the query. A call site never casts by itself. Sorting goes through the shared `Sort` → `OrderSpecifier` transformer ([PER-15](#4-filters-and-ordering)); a property whose first segment is a JSONB map field (`metadata.priority`) orders by that key's text value, so undeclared numbers sort lexicographically (`"10"` before `"9"`). The sortable properties are limited by PER-16.
 
 **PER-32** — An insert-only entity carrying a JSONB value with a nested collection (`snapshot = {"items": [{"sku": "A-1", "quantity": 2}]}`) is `@org.hibernate.annotations.Immutable`. Hibernate's JSON type does not deep-copy the snapshot, so such a value is judged dirty on every flush and each inserted row gets a redundant UPDATE; flat maps do not reproduce it.
 

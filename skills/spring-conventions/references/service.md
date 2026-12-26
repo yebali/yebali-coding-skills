@@ -8,10 +8,10 @@
 |---|---|---|---|
 | SVC-1 |  | Read the callers, tests and dependents of a Service or Entity before changing it | [§2](#2-method-signatures) |
 | SVC-2 | ⚠ | Internal entity-returning methods are named bare `getEntity`/`findEntityBy…`/`listEntitiesBy…` and leave out soft-deleted rows; a qualifier only disambiguates | [§2](#2-method-signatures) |
-| SVC-3 |  | A Service takes a Command and returns a `*Result` (or an entity to another Service), never a Response | [§2](#2-method-signatures) |
+| SVC-3 |  | A Service takes a Command and returns a `*Result` (or an entity to another Service), never a Response; a helper only its own domain calls inside the caller's transaction may take the loaded entities | [§2](#2-method-signatures) |
 | SVC-4 |  | Multiple results are wrapped in a `List*Result`/`Page*Result`, never a raw `List<*Result>` | [§2](#2-method-signatures) |
 | SVC-5 |  | No raw entity-field value as a public return | [§2](#2-method-signatures) |
-| SVC-6 |  | DTOs a Command or Result uses are its own inner data classes; duplicate a shape, never extract it | [§3](#3-command-and-result) |
+| SVC-6 |  | DTOs a Command or Result uses are its own inner data classes; duplicate a shape, never extract it. A value type with behavior of its own is not a DTO and may be shared inside its domain | [§3](#3-command-and-result) |
 | SVC-7 |  | Entity types are never Command/Result field types; an entity is named only in a conversion (`from(entity)`, `toEntity()`) or a length check | [§3](#3-command-and-result) |
 | SVC-8 |  | Conversions: `request.toCommand(…)`, `command.toEntity()`, `Result.from(entity)` | [§3](#3-command-and-result) |
 | SVC-9 |  | Validation prefixes: `check*` throws, `verify*` returns a result, `is*`/`can*`/`has*` return Boolean; no `validate*` | [§4](#4-validation) |
@@ -36,12 +36,12 @@
 | SVC-28 |  | An insert of an entity that carries data, guarded by a UNIQUE constraint, runs inside `translateUniqueViolation`, which raises the domain's 409 exception | [§8](#8-writes-duplicates-and-idempotency) |
 | SVC-29 |  | Re-creating an existing link (a join row with no data of its own) succeeds without change through one `INSERT … ON CONFLICT DO NOTHING`; removing a missing link is a 404 | [§8](#8-writes-duplicates-and-idempotency) |
 | SVC-30 |  | A handler of redeliverable messages is idempotent | [§8](#8-writes-duplicates-and-idempotency) |
-| SVC-31 |  | Enum layers follow the boundaries the enum crosses; never merge the entity enum with the service enum | [§9](#9-enum-layer-separation) |
+| SVC-31 |  | Enum layers follow the boundaries the enum crosses; never merge the entity enum with the service enum, except in the vocabulary of an append-only record | [§9](#9-enum-layer-separation) |
 | SVC-32 |  | Enum mappers are `{Domain}EnumMapper`/`{Protocol}EnumMapper` with an `else`-less `when` and `to{Layer}{Type}` names | [§9](#9-enum-layer-separation) |
 | SVC-33 |  | An unknown external code is skipped with a WARN log, never stored or thrown (an `@Enumerated` column: PER-45) | [§9](#9-enum-layer-separation) |
 | SVC-34 |  | `@Service` only for the bean a domain use case is entered through; a flow with an outbound call is a `*Facade`; other beans are `@Component` with a role suffix | [§10](#10-service-vs-component) |
 | SVC-35 |  | Drop a bean's suffix and keep it only if what remains is not a usable name | [§10](#10-service-vs-component) |
-| SVC-36 |  | An effect that may follow the commit is an `AFTER_COMMIT` listener, `@Async` when it writes to the DB; a synchronous `@EventListener` only where SVC-20's direct call would close a bean cycle, or for a write that must survive the publisher's rollback (TX-10) | [§11](#11-spring-events) |
+| SVC-36 |  | An effect that may follow the commit is an `AFTER_COMMIT` listener, `@Async` when it writes to the DB; a synchronous `@EventListener` only where SVC-20's direct call would close a bean cycle, where two or more other domains must each write with the publisher, or for a write that must survive the publisher's rollback (TX-10) | [§11](#11-spring-events) |
 | SVC-37 |  | The publishing domain owns the event class; the affected domain owns a thin listener that delegates to its own Service | [§11](#11-spring-events) |
 | SVC-38 |  | An event carries ids plus the data its listeners need; never an entity, an `@Embeddable`, an entity-inner enum or the authenticated principal object | [§11](#11-spring-events) |
 | SVC-39 |  | Enable fallback only for commit-phase listeners that must also handle publication outside a transaction | [§11](#11-spring-events) |
@@ -72,6 +72,8 @@ Services live in `service/*.kt`, Commands and Results in `service/command/*.kt`.
 | `Page*Result` | Paginated items to the Controller | `pageOrders(cmd): PageOrderResult` |
 | Entity (bare `Entity`/`Entities`, no domain noun) | Internal Service-to-Service only; never from a Controller (SVC-2) | `getEntity(id): Order`, `listEntitiesByIds(ids)` |
 | `Unit` | Side effect only | `deleteOrder(cmd)` |
+
+The caller decides the parameter. A method that a Controller, a listener, a scheduler or another domain calls takes a Command. A method that only a Service or a collaborator of the same domain calls, inside that caller's transaction, may take the entities the caller has already loaded or just saved (`orderItemService.replaceItems(order, items)`): a Command would carry only the id, and the method would read the same row again. When a caller from outside appears, the method gets a Command.
 
 **SVC-4** — Never return a raw `List<*Result>`; wrap it. The wrapper declares its own inner DTO and never reuses another `*Result` as its element type (SVC-6 — duplicate even when the shapes match):
 
@@ -114,6 +116,8 @@ Request.toCommand() → Command → Service → Result.from(Entity) → Response
 File placement — one class per file at the `service/command/` root — follows [KTS-10](../../kotlin-conventions/references/style.md#4-files).
 
 **SVC-6** — DTOs a Command or Result uses are its own inner data classes. When two files need the same shape, each declares its own copy; never extract a shared DTO and never reuse another `*Result` as a field or element type. The Request/Response counterpart is [CTL-5](controller.md#4-request-and-response-dtos).
+
+A class that only carries fields is a DTO, however many files repeat it. An immutable value type that also holds a decision every user makes the same way (a `DateRange` that rejects an end before its start and answers `contains`) is not a DTO: the domain that owns the decision declares it once, and that domain's Commands and Results use it as a field. It is neither an entity nor an `@Embeddable` (SVC-7), and it never appears in a Request or Response.
 
 When several operations enforce the same domain decision, put that decision in its owning domain and let each operation map its own contract to it. For example, the file domain can decide which session uploads are missing or outside the allowed path. Each caller still owns its error response and validation order.
 
@@ -198,6 +202,7 @@ open class BusinessException(val errorCode: ErrorCode, override val message: Str
 | A business rule fails — existence, state, permission, a duplicate | Named domain exception (SVC-16) |
 | An internal invariant no caller input can reach (a loaded relation that must exist) | `requireNotNull(x) { "<context>" }` |
 | Configuration or wiring validated while the context boots (a cookie generator's `init`, deriving a public key from configured key material) | `check`/`error` allowed — the failure stops startup, so no `ErrorCode` or HTTP status reaches a client |
+| A programming error in a wire-protocol layer that no HTTP request reaches (an unregistered packet type, a corrupt wire code) | A stdlib exception, or an exception class of that layer without an `ErrorCode` — no client reads a code there, so SVC-16 and [SVC-45](#14-errorcode-numbering) do not apply |
 | Anything else in a Service or Command | Forbidden: the stdlib `require`, `check`, `checkNotNull`, `error`, throwing `IllegalArgumentException`/`IllegalStateException`/`UnsupportedOperationException`, and constructing `BusinessException`/`InvalidValueException` directly |
 
 `requireValid` is one shared function and not the stdlib `require`: `require` throws `IllegalArgumentException`, and answering that type with a 400 would also turn a library's or a bug's `IllegalArgumentException` into a client error. A client reads which check failed from the response's `message`; a failure a client must branch on is a business failure with a code of its own. The default shape; a project may already have its own equivalent — use that:
@@ -235,7 +240,7 @@ Between deployables the test in one line: **would the caller's own result be wro
 |---|---|---|
 | 1 | Several domains' data gathered into one output (a response, a Command) | The inbound adapter calls each domain's Service and composes the Results ([CTL-30](controller.md#12-thin-controller), [CTL-28](controller.md#10-non-http-inbound-adapters)); each Service reads only its own domain |
 | 2 | A Service's own logic uses another domain's answer — a lookup, a precondition check, a generated id | Inject that domain's Service and call it (never its Repository, SVC-21) |
-| 3 | A state change in one domain (create, update, delete, transition) needs a write in another domain that must commit or roll back with it (a new group and its default board) | Inject that domain's Service and call it in the same Service method; it joins the transaction. Only when the injection would close a bean cycle, because that domain already depends on this one, publish an `*Event` that a synchronous `@EventListener` of that domain handles ([SVC-36](#11-spring-events)) |
+| 3 | A state change in one domain (create, update, delete, transition) needs a write in another domain that must commit or roll back with it (a new group and its default board) | Inject that domain's Service and call it in the same Service method; it joins the transaction. Publish an `*Event` that a synchronous `@EventListener` handles ([SVC-36](#11-spring-events)) only when ① the injection would close a bean cycle, because that domain already depends on this one, or ② two or more other domains must each write for the same change |
 | 4 | A state change affects another domain — its data, or a side effect such as a notification, an external call or a cache eviction — and the effect may follow the commit | The changing domain publishes an `*Event`; the affected domain handles it in its own `AFTER_COMMIT` listener ([§11](#11-spring-events)). The publisher never injects the affected domain's Service for this |
 
 The test in one line: **asking** another domain → inject; **telling** it → inject if this change would have to roll back when the other write fails (row 3), otherwise an event, whose listener [SVC-36](#11-spring-events) picks; **decorating** an output → adapter. The caller's outcome decides which one a call is, not the return type. A call made *after* the Service changed its own state, whose result the Service discards, is telling. A call made *before* the Service's own writes, whose exception stops the Service — a precondition check, a one-time-use gate — is asking (row 2) even when it returns `Unit`; an event there would move the gate after the writes. An effect the request promised and that must stay out of the transaction, such as deleting stored files after commit, is a step of a Facade ([TX-6](transactions.md#3-external-calls-and-compensation)), not a row 4 violation.
@@ -352,7 +357,7 @@ val created = translateUniqueViolation(
 
 ## 9. Enum layer separation
 
-**SVC-31** — An enum has as many layers as the boundaries it crosses (§9.1), and the mappers (§9.2) are the only conversion points. Never merge the Entity inner enum into the Service enum, or the reverse — the two layers evolve independently even when their constants are identical. The Entity inner enum (`Order.Status`) never appears in a Command, Result, Request or Response ([SVC-7](#3-command-and-result)).
+**SVC-31** — An enum has as many layers as the boundaries it crosses (§9.1), and the mappers (§9.2) are the only conversion points. Outside the 1-Layer shape, never merge the Entity inner enum into the Service enum, or the reverse — the two layers evolve independently even when their constants are identical. The Entity inner enum (`Order.Status`) never appears in a Command, Result, Request or Response ([SVC-7](#3-command-and-result)).
 
 ### 9.1 How many layers
 
@@ -361,6 +366,7 @@ val created = translateUniqueViolation(
 | **4-Layer** | Packet · Message · Service · Entity | The enum crosses an external **wire-protocol (packet)** boundary, and therefore the internal message-broker one too |
 | **3-Layer** | Message · Service · Entity | The enum crosses the **message broker** between services but never reaches a packet |
 | **2-Layer** | Service · Entity | The enum stays inside one service (`OrderStatus`). A shared-module enum the wire already carries is the Service layer itself: commands, results and responses use it directly, and only the Entity enum and its mapper remain |
+| **1-Layer** | One shared type | The value is the vocabulary of an append-only record (an audit log's outcome or event type): its rows are never updated, and no code reads one back to decide anything. One shared enum serves every layer, the entity column included (`@Enumerated(EnumType.STRING)`), or the column, the wire and the response carry the shared catalog's `code` string. There is no mapper |
 
 | Layer | Location | Purpose |
 |---|---|---|
@@ -421,7 +427,7 @@ An in-process event carries a state change from one domain to the domains it aff
 | The affected domain's work | Listener | Runs | When it fails |
 |---|---|---|---|
 | May run once the publisher's write is durable (SVC-20 row 4) | `@TransactionalEventListener(phase = AFTER_COMMIT)`, with `@Async` when it writes to the DB | After the publisher commits | The publisher stays committed; only this effect is lost |
-| Must commit and roll back with the publisher, and a direct call would close a bean cycle (SVC-20 row 3) | Synchronous `@EventListener` | At `publishEvent`, inside the publisher's transaction | The publisher rolls back too |
+| Must commit and roll back with the publisher, and a direct call would close a bean cycle or two or more other domains must each write (SVC-20 row 3) | Synchronous `@EventListener` | At `publishEvent`, inside the publisher's transaction | The publisher rolls back too |
 | Must stay even when the publisher rolls back (a failed sign-in attempt) | Synchronous `@EventListener` that wraps its Service call in `inNewTx` ([TX-10](transactions.md#3-external-calls-and-compensation)) | At `publishEvent`, in a transaction of its own | The exception reaches the publisher |
 
 An `AFTER_COMMIT` listener is only for an effect the publisher can do without when it fails — one that can be retried or reconciled later (a notification, a cache eviction, a message publish).

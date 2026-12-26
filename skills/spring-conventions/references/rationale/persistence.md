@@ -16,6 +16,8 @@ The use case owns the transaction across repository calls. Joining multiple coll
 
 A projection duplicates a field selection and mapping contract. A measured reduction in transferred data can justify maintaining that second shape.
 
+An unbounded scan and a value the database computes have no entity form: loading the rows would exhaust memory, and no entity carries a rank.
+
 ### PER-5 Query complexity
 
 A single equality predicate is easy to read in a name. Optional filters, joins and paging are easier to verify when the query shows each clause.
@@ -66,6 +68,8 @@ Equal sort values can appear in different orders between reads. A unique final k
 
 `?sort=` is client input that becomes SQL. Without an allow-list it reaches unindexed columns, implicit joins and fields the client may not see, and an expensive sort is a cheap way to load the database.
 
+A cursor list needs the same allow-list. It has no `Pageable` because a page number would contradict the cursor.
+
 ### PER-17 Half-open ranges
 
 An inclusive end needs a "last instant", and every way of writing one is wrong at some precision; `[from, to)` needs none, and adjacent ranges tile without sharing a row.
@@ -76,7 +80,7 @@ Reading rows as positional `Array<*>` with `(row[i] as Number)` casts fails with
 
 ### PER-19 Consistent relational identifiers
 
-A single ID type makes repository signatures, service calls and API identifiers predictable across domains. A separate business key can change without rewriting references. Documenting the few exceptions lets callers identify them without guessing from the shape of the data.
+A single ID type makes repository signatures, service calls and API identifiers predictable across domains. A separate business key can change without rewriting references. The four other cases are closed and each can be checked, so a different key is a decision a reader can test, not a preference.
 
 ### PER-20 Column mapping
 
@@ -93,6 +97,8 @@ Repeating inferred column metadata creates a second place for naming and type de
 ### PER-22 Enum storage
 
 An ordinal changes meaning when declarations move. Storing a name preserves that meaning across reordering and makes a rename an explicit migration concern.
+
+A stored form another program owns is a contract, and mapping it as a string would fail on the first read or write.
 
 ### PER-23 State ownership
 
@@ -129,6 +135,8 @@ The JDBC binding and the declared SQL type answer separate questions. A schema t
 ### PER-31 JSON queries
 
 One extraction helper keeps text comparisons consistent across filters and ordering. A numeric-looking string can sort differently from a number.
+
+A declared numeric type makes the number the meaning of the field, and one shared expression keeps the cast and its type test together.
 
 ### PER-32 Immutable insert-only JSONB entities
 

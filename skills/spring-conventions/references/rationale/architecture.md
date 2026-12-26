@@ -58,6 +58,8 @@ A schedule interpreted in the host zone can move relative to a business day when
 
 **Why bulk DML for an unbounded change** — a job that changes ten thousand rows through entity methods would print ten thousand INFO lines and bury every other operation (KTR-7). The entity cannot lower its own level, because it does not know which path called it; a bulk DML bypasses the entity method, and one INFO summary keeps the result visible.
 
+**Why a `@RedisHash` entity differs** — Spring Data Redis maps every instance property, so the inherited delegate would be written into the hash. A companion object is not an instance property.
+
 ### ARC-12 Duplicate change logs
 
 Two log entries for one transition make incident reconstruction and event counts unreliable. The component that observes the transition can describe both values once.

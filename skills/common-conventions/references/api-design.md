@@ -25,7 +25,7 @@ The rules apply to a new or changed endpoint. An existing endpoint that differs 
 | API-2 | an API someone outside the team calls | An endpoint is public only when all five hold: it is explained without naming a screen; its request and response hold no screen state; its own permission check decides access; its data can be read again by a stable identifier; the team can keep it compatible | [§2](#2-callers-and-openness) |
 | API-3 | every endpoint | One capability is one endpoint. Combine endpoints whose permission, resource and item shape are the same and take the difference as a parameter; keep apart those whose permission, shape, cost or lifetime differs | [§3](#3-number-of-endpoints) |
 | API-4 | every endpoint | A screen is not a reason for a new endpoint. An endpoint only one screen can use is marked as that caller's (API-1) | [§3](#3-number-of-endpoints) |
-| API-5 | every endpoint | A path names resources: a plural noun for a collection, `/{id}` for one item, a singular noun for a resource that exists once, at most two levels of nesting, no verb. The project's documents list each exception with its reason | [§4](#4-paths-and-shapes) |
+| API-5 | every endpoint | A path names resources: a plural noun for a collection, `/{id}` for one item, a singular noun for a resource that exists once, at most two levels of nesting, no verb, except where the detail names another form | [§4](#4-paths-and-shapes) |
 | API-6 | every endpoint | The same meaning has the same shape: a state is set on a noun state resource, an event or a one-shot command is a `POST` to a noun collection, a `GET` never changes business data. A project has one shape for paged lists and one for errors | [§4](#4-paths-and-shapes) |
 | API-7 | a system of two or more deployables | An endpoint carries only resources its own deployable owns | [§4](#4-paths-and-shapes) |
 | API-8 | work that continues after the response | Answer 202 with the address where its status and result can be read again. A live stream is an addition, never the only way to learn the outcome | [§5](#5-work-that-outlives-the-request) |
@@ -85,7 +85,14 @@ What only one screen can use — the row position of a search hit, a saved colum
 | A resource that exists once = singular noun | `GET /me`, `PUT /orders/{id}/status` | `GET /orders/{id}/statuses/current` |
 | Belongs to a parent = nested path, two levels at most | `GET /orders/{orderId}/items` | `GET /orders/{orderId}/items/{itemId}/options/{optionId}/prices` |
 
-Two kinds of path are verbs in every project and need no entry in the exception list: signing in and out with the callbacks a sign-in protocol prescribes (`/auth/sign-in`, `/auth/refresh-token`), and a one-shot maintenance command (`/admin/search-index/rebuild`). Any other exception is written in the project's documents with its reason, so that the next one is judged against it.
+A singular state or part that exists once per parent (`…/status`, `…/thumbnail`) is not counted as a level. Four kinds of path take another form in every project:
+
+- signing in and out, with the callbacks a sign-in protocol prescribes (`/auth/sign-in`, `/auth/refresh-token`);
+- a one-shot maintenance command (`/admin/search-index/rebuild`);
+- a path a published standard fixes (`/.well-known/jwks.json`);
+- a file that has no id and is named by its storage path (`GET /files/text?path=`).
+
+Any other path that does not fit is a finding, and changes in the order of API-11.
 
 **API-6** — An operation that is not plain create, read, replace or delete takes one of these shapes:
 

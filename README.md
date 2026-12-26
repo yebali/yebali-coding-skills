@@ -75,7 +75,7 @@ The skills install with the [`skills`](https://skills.sh/) CLI through `npx`; no
 
 ```bash
 npx skills add yebali/yebali-coding-skills -g -y            # the latest version, every skill, for the user
-npx skills add 'yebali/yebali-coding-skills#v1.3.1' -g -y   # one version, by its tag
+npx skills add 'yebali/yebali-coding-skills#v1.3.2' -g -y   # one version, by its tag
 npx skills add yebali/yebali-coding-skills -l               # list the skills without installing
 ```
 
@@ -122,7 +122,7 @@ Rules live in the `references/` of each convention skill. A prefix names one fil
 
 A rule states one behavior for each condition it names: "when A, do X; when B, do Y". A framework skill states how a language rule applies under that framework (`spring-conventions` `architecture.md` §7).
 
-Keep an explicitly approved exception for a single declaration in its source comment alone. A project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override these rules. List only the differences there, keyed by rule ID, and cite the skill for the rest. A rule of the project's own takes the project's own prefix, never one of the prefixes above.
+A case a rule does not fit is not recorded as an exception in the project. Either the code changes, or the rule gains the condition here, stated so that a reader who does not know the project can test it. A value or a name a rule leaves to the project (a page cap, a tier table) is the project's setting, not an exception. A project's own instructions (`CLAUDE.md`, `AGENTS.md`, `docs/`) override these rules. List only the differences there, keyed by rule ID, and cite the skill for the rest. A rule of the project's own takes the project's own prefix, never one of the prefixes above.
 
 ## Verification
 

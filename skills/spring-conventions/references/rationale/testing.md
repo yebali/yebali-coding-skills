@@ -4,6 +4,8 @@
 
 A suite gets slow less from the number of its tests than from what each one repeats: containers its context starts and never uses, a Spring context around a check the object alone decides, a wait it pays when the effect is already there, a settle window held after the last message has arrived. In the measurements behind these rules (a multi-service Kotlin backend, November 2026), one module's test time went from 9 min 2 s to 2 min 9 s while its test count fell by 0.09%. JPA slices that stopped starting Redis and NATS (62 classes) and a wipe that stopped pausing carried most of it. Five exact-count checks that read up to an end marker, instead of waiting out an empty one-second pull, went from 5.07 s to 0.08 s together. Each rule keeps the saving tied to what the test still proves: a marker needs a stream that keeps one publisher's messages in order, a settle window stays where silence is the contract, and a tuning value stays in the module that measured it, because a flag that shortens a short gateway JVM can slow a long service one.
 
+A slice that cannot run the behavior proves nothing about it, so the full context is the smallest correct choice there and not a shortcut.
+
 ### TST-2 Shared dependencies
 
 Different mock declarations can produce distinct context cache keys. A shared support class keeps the test context reusable.
@@ -59,6 +61,8 @@ A short random suffix can collide in a long run. A sufficiently large identifier
 ### TST-15 Fixture effects
 
 A helper's verb tells the reader whether data exists in memory, in storage or on a mock. A repository test must control the exact state it persists.
+
+The Service path keeps a fixture honest while such a path exists. For a state no Service produces, forcing one would mean adding production code for a test.
 
 ### TST-16 Helper ownership
 

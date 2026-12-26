@@ -22,7 +22,7 @@ Choose the observable outcome and the cases that would expose a mistake before s
 | TST-12 |  | The wipe is one `@AfterEach` in `SpringBootTestSupport` that truncates every table but the seed tables and never pauses for a fixed time; a test awaits its asynchronous work before it ends | [§5](#5-isolation) |
 | TST-13 |  | Fixtures come from support helpers; identities and unique values are never literals; no class-level test data; expensive setup is built once within a test | [§6](#6-test-data) |
 | TST-14 |  | A value behind a UNIQUE column is UUID-grade | [§6](#6-test-data) |
-| TST-15 |  | Helpers use `save*`/`build*`/`random*`/`mock*`/`ensure*` and do one thing; `save*` goes through the Service, a Repository test persists `build*` fixtures | [§7](#7-helpers) |
+| TST-15 |  | Helpers use `save*`/`build*`/`random*`/`mock*`/`ensure*` and do one thing; `save*` goes through the Service when a Service can produce the state, a Repository test persists `build*` fixtures | [§7](#7-helpers) |
 | TST-16 |  | A helper duplicated across test files moves to the support class | [§7](#7-helpers) |
 | TST-17 |  | Concurrency tests use the module support's single `runConcurrently` | [§7](#7-helpers) |
 | TST-18 |  | Log capture uses the support helper, which restores the appender and level in `finally` | [§7](#7-helpers) |
@@ -48,6 +48,8 @@ Repo-wide rules apply to test code unchanged: [KTS-1](../../kotlin-conventions/r
 | `WebMvcTestSupport` | `@WebMvcTest`, `@ActiveProfiles("test")`, the web configuration the controllers rely on (principal resolver, authorization interceptor, exception handler) | Controller tests: MockMvc against the real controllers, with every Service and Facade a controller injects as a `@MockkBean` |
 | `DataJpaTestSupport` | `@DataJpaTest(showSql = false)` (the default `true` logs every statement), `@AutoConfigureTestDatabase(replace = NONE)`, `@ActiveProfiles("test")`, the persistence configuration the repositories need — `JPAQueryFactory`, auditing, the `SoftDeleteFilter` helper ([PER-35](persistence.md#8-soft-delete)); the slice scans no `@Component` | Repository tests: the repositories and their QueryDSL against the real database, rolled back |
 | `SpringBootTestSupport` | `@SpringBootTest`, `@ActiveProfiles("test")` | Service, Facade, listener and scheduler tests: the whole context with real transactions |
+
+A test takes the smallest support class that can run what it proves, whatever its class name suggests. A test no slice can run extends `SpringBootTestSupport`: one that needs two transactions committing concurrently (a repository slice holds one transaction and rolls it back), one that reads the whole application (the generated API document, every registered endpoint, a contract with another deployable), and one for a store the JPA slice does not start (a Redis repository).
 
 Containers come from the `@Bean @ServiceConnection` methods of the module's container configurations; Spring Boot wires the connection details. A context starts every container bean of the configurations it imports, whether its tests use the container or not, so each support imports only what its slice touches: `PostgresTestcontainersConfiguration` declares PostgreSQL alone and is what `DataJpaTestSupport` imports; `TestcontainersConfiguration` `@Import`s it, adds Redis, the message broker and the module's other containers, and is what `SpringBootTestSupport` imports; `WebMvcTestSupport` imports neither. Never hand-roll an `ApplicationContextInitializer` with `TestPropertyValues`. A container Spring Boot has no `@ServiceConnection` for publishes its URL through a `DynamicPropertyRegistrar`. Every DB-backed test runs against a Testcontainers PostgreSQL; the test classpath carries no in-memory DB (`com.h2database:h2`). Each support class has one context key, so a module starts three contexts however many test classes it has.
 
@@ -77,7 +79,7 @@ A test that needs real delivery starts the worker through its public `start()` (
 
 **TST-7** — Setup is `@BeforeEach fun init()` and teardown is `@AfterEach fun cleanup()`; `init()` sets up stubs and shared preparation but assigns no fixture field (TST-13), and `cleanup()` never deletes rows — the wipe belongs to the support class (TST-12).
 
-**TST-8** — Each layer's test runs in its own slice (TST-1), and the slice decides its transaction:
+**TST-8** — Each layer's test runs in its own slice, or in the full context when no slice can run it (TST-1), and the slice decides its transaction:
 
 - **Controller test** — `WebMvcTestSupport`. No database and no transaction: the Service is a mock.
 - **Repository test** — `DataJpaTestSupport`. `@DataJpaTest` makes every test transactional and rolls it back. That boundary is also what a custom repository's bulk DML needs (`queryFactory.delete(...).execute()` fails with `TransactionRequiredException` without one, and `Custom*RepositoryImpl` carries no `@Transactional`, [PER-3](persistence.md#2-query-construction)), and it lets `@MapsId` parents persist. One persistence context spans the test, so a re-read or an assertion after bulk DML flushes and clears it first (TST-22).
@@ -179,7 +181,7 @@ protected fun randomEmail() = faker.internet().emailAddress()
 | `mock*()` | Configure mocks | `mockPaymentApproved()` |
 | `ensure*()` | Verify or set preconditions | `ensureParentDirectoriesExist()` |
 
-A `save*` helper calls the Service so the fixture follows the production path, which requires mocking external dependencies such as `paymentClient`; it exists in `SpringBootTestSupport` only. A `build*` helper calls the constructor and saves nothing. `DataJpaTestSupport` has no Service: a Repository test persists a `build*` fixture through `entityManager`. A Controller test stores nothing — a random id and a stubbed Result are enough. An immutable relationship entity may be created together with its owner (`buildOrderWithItem()`: an `OrderItem` cannot exist without its `Order`).
+A `save*` helper calls the Service so the fixture follows the production path, which requires mocking external dependencies such as `paymentClient`; it exists in `SpringBootTestSupport` only. When no Service method can produce the state the test needs — rows only another program writes, a past timestamp, a chosen code, a corrupt value — the helper persists a `build*` fixture through the repository. It does not take that way because the Service path is longer. A `build*` helper calls the constructor and saves nothing. `DataJpaTestSupport` has no Service: a Repository test persists a `build*` fixture through `entityManager`. A Controller test stores nothing — a random id and a stubbed Result are enough. An immutable relationship entity may be created together with its owner (`buildOrderWithItem()`: an `OrderItem` cannot exist without its `Order`).
 
 ```kotlin
 // ✅ compose single-responsibility helpers

@@ -38,7 +38,7 @@ An endpoint whose shape fixes a header or a PUT form adds these cases ([CTL-20, 
 | Endpoint | Cases |
 |---|---|
 | Creating `POST` | 201 and the exact `Location` value |
-| Single `GET` of a `@Version` entity | `ETag` carries the version and `Cache-Control` is `no-store` |
+| Single `GET` of a `@Version` entity with a `PUT` of form ① or ② | `ETag` carries the version and `Cache-Control` is `no-store` |
 | `PUT` form ① or ② on a `@Version` entity | missing `If-Match` → 428, the Service not called; present → 204, the version in the Command, no `ETag` on the response |
 | `PUT` form ③ | the current state again → 204 |
 | `PUT` form ④ | 201 and 204 from both stubbed `created` outcomes |

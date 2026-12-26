@@ -131,7 +131,7 @@ retryTemplate.invoke<PaymentResponse> { paymentClient.getPayment(paymentId) }   
 
 | Topic | Rule |
 |---|---|
-| Inherit logger | Inherit it from the entity base class (e.g. a `BaseTimeEntity` that extends `Logger`). No `companion object : Logger()` on the entity |
+| Inherit logger | Inherit it from the entity base class (e.g. a `BaseTimeEntity` that extends `Logger`). No `companion object : Logger()` on the entity. An entity whose mapper stores every instance property (a Spring Data Redis `@RedisHash`) is the opposite: an inherited `logger` would be stored as a field, so it keeps `companion object : Logger()` and inherits nothing |
 | Message format | `"{Entity} {action}: id=$id, <fields this method assigns>"` — `id=$id` always first, then the assigned fields in declaration order (the leading `{Entity} {action}` is for grep) |
 | List only what changed | Never reflection-dump the full state, and no exclusion patches (blocking annotations, `snapshot()` overrides) — list each assigned field explicitly |
 | Sensitive fields | Log the fact only, never the value (`"Member password updated: id=$id"`) |
